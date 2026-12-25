@@ -546,9 +546,6 @@ global $FULLSCRIPT;
  */
 global $SCRIPT;
 
-// The httpswwwroot has been deprecated, we keep it as an alias for backwards compatibility with plugins only.
-$CFG->httpswwwroot = $CFG->wwwroot;
-
 // We have to call this always before starting session because it discards headers!
 if (NO_OUTPUT_BUFFERING) {
     // Try to disable all output buffering and purge all headers.
@@ -592,7 +589,12 @@ ini_set('include_path', $CFG->libdir . '/pear' . PATH_SEPARATOR . ini_get('inclu
 // Register our classloader.
 \core\component::register_autoloader();
 
-// Early profiling start, based exclusively on config.php $CFG settings
+// Register our shutdown manager, do NOT use register_shutdown_function().
+if (\core\shutdown_manager::is_initialized() === false) {
+    \core\shutdown_manager::initialize();
+}
+
+// Early profiling start, based exclusively on config.php $CFG settings.
 if (!empty($CFG->earlyprofilingenabled) && !defined('ABORT_AFTER_CONFIG_CANCEL')) {
     require_once($CFG->libdir . '/xhprof/xhprof_moodle.php');
     profiling_start();
@@ -603,7 +605,7 @@ if (defined('ABORT_AFTER_CONFIG')) {
     if (!defined('ABORT_AFTER_CONFIG_CANCEL')) {
         // Hide debugging if not enabled in config.php - we do not want to disclose sensitive info.
         error_reporting($CFG->debug);
-        if (NO_DEBUG_DISPLAY) {
+        if (!\core\debug::should_display_debugging()) {
             // Some parts of Moodle cannot display errors and debug at all.
             ini_set('display_errors', '0');
             ini_set('log_errors', '1');
@@ -618,6 +620,7 @@ if (defined('ABORT_AFTER_CONFIG')) {
     }
 }
 
+// Note: Changes to the following inclusions must be mirrored in `/public/r.php` and `/.rector/bootstrap.php`.
 require_once($CFG->libdir .'/setuplib.php');        // Functions that MUST be loaded first.
 
 // Load up standard libraries.
@@ -645,7 +648,7 @@ raise_memory_limit(MEMORY_STANDARD);
 init_performance_info();
 
 // Put $OUTPUT in place, so errors can be displayed.
-$OUTPUT = new bootstrap_renderer();
+\core\setup::setup_output();
 
 // Set handler for uncaught exceptions - equivalent to throw new \moodle_exception() call.
 if (!PHPUNIT_TEST or PHPUNIT_UTIL) {
@@ -688,7 +691,7 @@ setup_DB();
 if (PHPUNIT_TEST and !PHPUNIT_UTIL) {
     // Make sure tests do not run in parallel.
     $suffix = '';
-    if (phpunit_util::is_in_isolated_process()) {
+    if (\core\test\phpunit\phpunit_util::is_in_isolated_process()) {
         $suffix = '.isolated';
     }
     test_lock::acquire('phpunit', $suffix);
@@ -696,7 +699,7 @@ if (PHPUNIT_TEST and !PHPUNIT_UTIL) {
     try {
         if ($dbhash = $DB->get_field('config', 'value', array('name'=>'phpunittest'))) {
             // reset DB tables
-            phpunit_util::reset_database();
+            \core\test\phpunit\phpunit_util::reset_database();
         }
     } catch (Exception $e) {
         if ($dbhash) {
@@ -736,7 +739,7 @@ if (is_readable($bootstraplocalfile)) {
 
 // Load up any configuration from the config table or MUC cache.
 if (PHPUNIT_TEST) {
-    phpunit_util::initialise_cfg();
+    \core\test\phpunit\phpunit_util::initialise_cfg();
 } else {
     initialise_cfg();
 }
@@ -764,7 +767,7 @@ if (ini_get_bool('display_errors')) {
 // If we want to display Moodle errors, then try and set PHP errors to match.
 if (!isset($CFG->debugdisplay)) {
     // Keep it "as is" during installation.
-} else if (NO_DEBUG_DISPLAY) {
+} else if (!\core\debug::should_display_debugging()) {
     // Some parts of Moodle cannot display errors and debug at all.
     ini_set('display_errors', '0');
     ini_set('log_errors', '1');
@@ -778,10 +781,7 @@ if (!isset($CFG->debugdisplay)) {
     ini_set('display_errors', '1');
 }
 
-// Register our shutdown manager, do NOT use register_shutdown_function().
-\core\shutdown_manager::initialize();
-
-// Verify upgrade is not running unless we are in a script that needs to execute in any case
+// Verify upgrade is not running unless we are in a script that needs to execute in any case.
 if (!defined('NO_UPGRADE_CHECK') and isset($CFG->upgraderunning)) {
     if ($CFG->upgraderunning < time()) {
         unset_config('upgraderunning');
@@ -853,8 +853,10 @@ try {
         throw $e;
     }
 }
-// And the 'default' course - this will usually get reset later in require_login() etc.
-$COURSE = clone($SITE);
+
+// Configure the global course.
+\core\setup::setup_course_global();
+
 // Id of the frontpage course.
 define('SITEID', $SITE->id);
 
@@ -1021,6 +1023,7 @@ if ($forcelang = optional_param('forcelang', '', PARAM_SAFEDIR)) {
 unset($forcelang);
 
 setup_lang_from_browser();
+setup_vary_headers();
 
 if (empty($CFG->lang)) {
     if (empty($SESSION->lang)) {
@@ -1034,18 +1037,8 @@ if (empty($CFG->lang)) {
 // it is definitely too late to call this first in require_login()!
 moodle_setlocale();
 
-// Create the $PAGE global - this marks the PAGE and OUTPUT fully initialised, this MUST be done at the end of setup!
-if (!empty($CFG->moodlepageclass)) {
-    if (!empty($CFG->moodlepageclassfile)) {
-        require_once($CFG->moodlepageclassfile);
-    }
-    $classname = $CFG->moodlepageclass;
-} else {
-    $classname = 'moodle_page';
-}
-$PAGE = new $classname();
-unset($classname);
-
+// Setup the global $PAGE object.
+\core\setup::setup_page();
 
 if (!empty($CFG->debugvalidators) and !empty($CFG->guestloginbutton)) {
     if ($CFG->theme == 'standard') {    // Temporary measure to help with XHTML validation

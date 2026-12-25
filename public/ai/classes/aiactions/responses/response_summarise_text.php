@@ -16,6 +16,8 @@
 
 namespace core_ai\aiactions\responses;
 
+use core_ai\helper;
+
 /**
  * Summarise text action response class.
  *
@@ -60,7 +62,7 @@ class response_summarise_text extends response_base {
     ) {
         parent::__construct(
             success: $success,
-            actionname: 'summarise_text',
+            actionname: \core_ai\aiactions\summarise_text::class,
             errorcode: $errorcode,
             error: $error,
             errormessage: $errormessage,
@@ -71,7 +73,10 @@ class response_summarise_text extends response_base {
     public function set_response_data(array $response): void {
         $this->id = $response['id'] ?? null;
         $this->fingerprint = $response['fingerprint'] ?? null;
-        $this->generatedcontent = $response['generatedcontent'] ?? null;
+        $generatedcontent = $response['generatedcontent'] ?? null;
+        $this->generatedcontent = $generatedcontent !== null
+            ? helper::strip_reasoning_tags($generatedcontent)
+            : null;
         $this->finishreason = $response['finishreason'] ?? null;
         $this->prompttokens = $response['prompttokens'] ?? null;
         $this->completiontokens = $response['completiontokens'] ?? null;

@@ -75,11 +75,7 @@ class controlmenu extends basecontrolmenu {
         $this->modcontext = context_module::instance($mod->id);
         $this->canmanageactivities = has_capability('moodle/course:manageactivities', $this->modcontext);
 
-        $this->basemodurl = new url('/course/mod.php');
-        $sectionnumreturn = $format->get_sectionnum();
-        if ($sectionnumreturn !== null) {
-            $this->basemodurl->param('sr', $sectionnumreturn);
-        }
+        $this->basemodurl = new url('/course/mod.php', ['returnoptions' => $this->returnoptions]);
     }
 
     /**
@@ -246,6 +242,8 @@ class controlmenu extends basecontrolmenu {
             action: 'cm_moveright',
             ids: [$this->mod->id],
             returnurl: $this->baseurl,
+            returnsection: $this->section,
+            returnoptions: $this->returnoptions,
         );
 
         $icon = (right_to_left()) ? 't/left' : 't/right';
@@ -278,6 +276,8 @@ class controlmenu extends basecontrolmenu {
             action: 'cm_moveleft',
             ids: [$this->mod->id],
             returnurl: $this->baseurl,
+            returnsection: $this->section,
+            returnoptions: $this->returnoptions,
         );
 
         $icon = (right_to_left()) ? 't/right' : 't/left';
@@ -308,6 +308,10 @@ class controlmenu extends basecontrolmenu {
         $outputclass = $this->format->get_output_classname('content\\cm\\visibility');
         /** @var \core_courseformat\output\local\content\cm\visibility $output */
         $output = new $outputclass($this->format, $this->section, $this->mod);
+        // The card already offers the same choices.
+        if ($output->is_editable_on_card()) {
+            return null;
+        }
         return $output->get_menu_item();
     }
 
@@ -332,6 +336,8 @@ class controlmenu extends basecontrolmenu {
             action: 'cm_duplicate',
             ids: [$this->mod->id],
             returnurl: $this->baseurl,
+            returnsection: $this->section,
+            returnoptions: $this->returnoptions,
         );
 
         return new link_secondary(
@@ -387,6 +393,10 @@ class controlmenu extends basecontrolmenu {
         $groupmodeclass = $this->format->get_output_classname('content\\cm\\groupmode');
         /** @var \core_courseformat\output\local\content\cm\groupmode $groupmode */
         $groupmode = new $groupmodeclass($this->format, $this->section, $this->mod);
+        // The card already offers the same choices.
+        if ($groupmode->is_editable_on_card()) {
+            return null;
+        }
         return new subpanel(
             text: get_string('groupmode', 'group'),
             subpanel: $groupmode->get_choice_list(),
@@ -430,6 +440,8 @@ class controlmenu extends basecontrolmenu {
             action: 'cm_delete',
             ids: [$this->mod->id],
             returnurl: $this->baseurl,
+            returnsection: $this->section,
+            returnoptions: $this->returnoptions,
         );
 
         return new link_secondary(

@@ -135,9 +135,10 @@ class condition extends \core_availability\condition {
     public function is_available($not, info $info, $grabthelot, $userid): bool {
         list($selfcmid, $selfsectionid) = $this->get_selfids($info);
         $cmid = $this->get_cmid($info->get_course(), $selfcmid, $selfsectionid);
+        $cmidkey = $cmid ?? '';
         $modinfo = $info->get_modinfo();
         $completion = new \completion_info($modinfo->get_course());
-        if (!array_key_exists($cmid, $modinfo->cms) || $modinfo->cms[$cmid]->deletioninprogress) {
+        if (!isset($modinfo->cms[$cmidkey]) || $modinfo->cms[$cmidkey]->deletioninprogress) {
             // If the cmid cannot be found, always return false regardless
             // of the condition or $not state. (Will be displayed in the
             // information message.)
@@ -241,10 +242,10 @@ class condition extends \core_availability\condition {
      */
     private function get_previous_cmid(stdClass $course, ?int $selfcmid, ?int $selfsectionid): ?int {
         $this->load_course_structure($course);
-        if (isset($this->modfastprevious[$selfcmid])) {
+        if ($selfcmid !== null && isset($this->modfastprevious[$selfcmid])) {
             return $this->modfastprevious[$selfcmid];
         }
-        if (isset($this->sectionfastprevious[$selfsectionid])) {
+        if ($selfsectionid !== null && isset($this->sectionfastprevious[$selfsectionid])) {
             return $this->sectionfastprevious[$selfsectionid];
         }
         return null;
@@ -294,9 +295,46 @@ class condition extends \core_availability\condition {
                 }
                 $lastcmid = $othercm->id;
             }
-            // Fill empty sections index.
+
+            // Process delegated sections - modules inside delegated sections need their "previous"
+            // calculated relative to the parent subsection module, not from the broader course context.
+            $delegatedcms = $modinfo->get_sections_delegated_by_cm();
+            foreach ($delegatedcms as $parentcmid => $delegatedsection) {
+                // The delegated section's "previous" is the activity before the parent subsection module.
+                if (isset($this->modfastprevious[$parentcmid])) {
+                    $sectionprevious[$delegatedsection->id] = $this->modfastprevious[$parentcmid];
+                }
+
+                // Process modules inside the delegated section in sequence order.
+                // Note: Subsections do not support completion tracking (FEATURE_COMPLETION => false),
+                // so we inherit from the subsection's previous activity with completion.
+                $innerlastcmid = $this->modfastprevious[$parentcmid] ?? 0;
+                foreach ($delegatedsection->get_sequence_cm_infos() as $innercm) {
+                    if ($innercm->deletioninprogress) {
+                        continue;
+                    }
+                    // Clear any wrong value from main iteration - delegated section modules
+                    // must only have their previous calculated within this delegated context.
+                    unset($this->modfastprevious[$innercm->id]);
+                    if (!isset($sectionprevious[$innercm->section])) {
+                        $sectionprevious[$innercm->section] = $innerlastcmid;
+                    }
+                    if ($innerlastcmid) {
+                        $this->modfastprevious[$innercm->id] = $innerlastcmid;
+                    }
+                    if ($innercm->completion != COMPLETION_TRACKING_NONE) {
+                        $innerlastcmid = $innercm->id;
+                    }
+                }
+            }
+
+            // Fill empty regular sections index (reverse iteration).
             $isections = array_reverse($modinfo->get_section_info_all());
             foreach ($isections as $section) {
+                // Skip delegated sections - they were handled above.
+                if ($section->is_delegated()) {
+                    continue;
+                }
                 if (isset($sectionprevious[$section->id])) {
                     $lastcmid = $sectionprevious[$section->id];
                 } else {
@@ -358,11 +396,12 @@ class condition extends \core_availability\condition {
         } else {
             // Get name for module.
             $cmid = $this->get_cmid($course, $selfcmid, $selfsectionid);
+            $cmidkey = $cmid ?? '';
             $modinfo = $info->get_modinfo();
-            if (!array_key_exists($cmid, $modinfo->cms) || $modinfo->cms[$cmid]->deletioninprogress) {
+            if (!isset($modinfo->cms[$cmidkey]) || $modinfo->cms[$cmidkey]->deletioninprogress) {
                 $modname = get_string('missing', 'availability_completion');
             } else {
-                $modname = self::description_cm_name($modinfo->cms[$cmid]->id);
+                $modname = self::description_cm_name($modinfo->cms[$cmidkey]->id);
             }
         }
 

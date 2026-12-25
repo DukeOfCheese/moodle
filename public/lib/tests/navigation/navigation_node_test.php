@@ -30,6 +30,7 @@ use core\tests\navigation\navigation_testcase;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(navigation_node::class)]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\navigation_node::class, 'add_attribute')]
 final class navigation_node_test extends navigation_testcase {
     public function test_node__construct(): void {
         $node = $this->setup_node();
@@ -134,7 +135,6 @@ final class navigation_node_test extends navigation_testcase {
 
     /**
      * Test the add_attribute method.
-     * @covers \navigation_node::add_attribute
      */
     public function test_node_add_attribute(): void {
         $node = $this->setup_node();
@@ -251,6 +251,7 @@ final class navigation_node_test extends navigation_testcase {
         $this->assertSame('type_course', $csstype2);
         $this->assertSame('type_unknown', $csstype3);
         $this->assertSame('type_container', $csstype4);
+        $this->assertSame('type_unknown', (new navigation_node('Test node'))->get_css_type());
     }
 
     public function test_node_make_active(): void {
@@ -367,9 +368,8 @@ final class navigation_node_test extends navigation_testcase {
      *
      * @param navigation_node $node The sample navigation node
      * @param bool $expected Whether the navigation node contains an action link
-     * @dataProvider is_action_link_provider
-     * @covers navigation_node::is_action_link
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('is_action_link_provider')]
     public function test_is_action_link(navigation_node $node, bool $expected): void {
         $this->assertEquals($node->is_action_link(), $expected);
     }
@@ -403,9 +403,8 @@ final class navigation_node_test extends navigation_testcase {
      * Test the action_link_actions method.
      *
      * @param navigation_node $node The sample navigation node
-     * @dataProvider action_link_actions_provider
-     * @covers navigation_node::action_link_actions
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('action_link_actions_provider')]
     public function test_action_link_actions(navigation_node $node): void {
         // Get the formatted array of action link actions.
         $data = $node->action_link_actions();
@@ -458,5 +457,49 @@ final class navigation_node_test extends navigation_testcase {
                     navigation_node::create('Node', new \moodle_url('/'), navigation_node::TYPE_SETTING),
                 ],
         ];
+    }
+
+    /**
+     * Test that a node round-trip keeps its state and resets page-specific state.
+     */
+    public function test_node_serialise_unserialise_roundtrip(): void {
+        $node = new navigation_node(['text' => 'mytext', 'key' => 'mykey']);
+        $node->forceopen = true;
+        $node->isactive = true;
+        $node->add_class('myclass');
+        $node->add_class('active_tree_node');
+        $node->add_node(new navigation_node(['text' => 'child', 'key' => 'childkey']));
+
+        $copy = fullclone($node);
+
+        $this->assertInstanceOf(navigation_node::class, $copy);
+
+        // Provided node state survives the round-trip.
+        $this->assertSame('mytext', $copy->get_content());
+        $this->assertSame('mykey', $copy->key);
+        $this->assertTrue($copy->has_children());
+        $this->assertSame('child', $copy->find('childkey', navigation_node::TYPE_CUSTOM)->get_content());
+        $this->assertContains('myclass', $copy->classes);
+
+        // Page-specific state is re-initialised on unserialisation.
+        $this->assertFalse($copy->forceopen);
+        $this->assertFalse($copy->isactive);
+        $this->assertNotContains('active_tree_node', $copy->classes);
+    }
+
+    /**
+     * Test that a navigation_node subclass keeps its protected/private state (MDL-89053).
+     */
+    public function test_node_serialise_unserialise_preserves_subclass_state(): void {
+        require_once(__DIR__ . '/../fixtures/serialisable_navigation_node.php');
+
+        $node = new serialisable_navigation_node(['text' => 'something']);
+        $node->set_protecteddata('CHANGED-protected');
+        $node->set_privatedata('CHANGED-private');
+
+        $copy = fullclone($node);
+
+        $this->assertSame('CHANGED-protected', $copy->get_protecteddata());
+        $this->assertSame('CHANGED-private', $copy->get_privatedata());
     }
 }

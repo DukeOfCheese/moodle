@@ -23,8 +23,6 @@
  */
 
 $string['countparticipantsfound'] = '{$a} participants found';
-$string['moodlenetprofile'] = 'MoodleNet profile ID';
-$string['moodlenetprofile_help'] = 'Your MoodleNet profile ID links your MoodleNet profile with this site.';
 $string['placeholdertype'] = 'Type...';
 $string['privacy:courserequestpath'] = 'Requested courses';
 $string['privacy:descriptionpath'] = 'Profile description';
@@ -78,7 +76,6 @@ $string['privacy:metadata:maildisplay'] = 'A preference for the user about displ
 $string['privacy:metadata:middlename'] = 'The middle name of the user';
 $string['privacy:metadata:mnethostid'] = 'An identifier for the MNet host if used';
 $string['privacy:metadata:model'] = 'The device name, occam or iPhone etc..';
-$string['privacy:metadata:moodlenetprofile'] = 'The MoodleNet profile for the user';
 $string['privacy:metadata:msn'] = 'The MSN identifier of the user';
 $string['privacy:metadata:my_pages'] = 'User pages - dashboard and profile. This table does not contain personal data and only used to link dashboard blocks to users';
 $string['privacy:metadata:my_pages:name'] = 'Page name';
@@ -139,5 +136,22 @@ $string['supportmessagealternative'] = 'Instead you can email {$a}.';
 $string['target:upcomingactivitiesdue'] = 'Upcoming activities due';
 $string['target:upcomingactivitiesdue_help'] = 'This target generates reminders for upcoming activities due.';
 $string['target:upcomingactivitiesdueinfo'] = 'All upcoming activities due insights are listed here. These students have received these insights directly.';
+$string['user_create_scope_desc'] = 'Allows access to create user accounts and related data.';
+$string['user_create_scope_summary'] = 'Create user accounts';
+$string['user_delete_scope_desc'] = 'Allows the site-wide deletion of user accounts and related data.';
+$string['user_delete_scope_summary'] = 'Delete any user account';
+$string['user_read_scope_desc'] = 'Allows site-wide read-only access to any user account and related data, including user profile information and user preferences.';
+$string['user_read_scope_summary'] = 'View any user account';
+$string['user_read_self_scope_desc'] = 'Allows read-only access to the current user\'s own account and related data, including user profile and user preferences.';
+$string['user_read_self_scope_summary'] = 'View your own user account';
+$string['user_update_scope_desc'] = 'Allows site-wide updates to user accounts and related data, including user profile and user preferences.';
+$string['user_update_scope_summary'] = 'Update any user account';
+$string['user_update_self_scope_desc'] = 'Allows update to the current user\'s own account and related data, including user profile and user preferences.';
+$string['user_update_self_scope_summary'] = 'Update your own user account';
 $string['usergroupselectorcount'] = '{$a->fullname} ({$a->groupcount})';
 $string['userprofile'] = 'User profile';
+
+// Deprecated since Moodle 5.2.
+$string['moodlenetprofile'] = 'MoodleNet profile ID';
+$string['moodlenetprofile_help'] = 'Your MoodleNet profile ID links your MoodleNet profile with this site.';
+$string['privacy:metadata:moodlenetprofile'] = 'The MoodleNet profile for the user';

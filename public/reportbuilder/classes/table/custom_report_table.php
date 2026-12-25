@@ -72,7 +72,7 @@ class custom_report_table extends base_report_table {
         $this->report = manager::get_report_from_persistent($this->persistent);
 
         $fields = $groupby = [];
-        $maintable = $this->report->get_main_table();
+        $maintablesql = $this->report->get_main_table_sql();
         $maintablealias = $this->report->get_main_table_alias();
         $joins = $this->report->get_joins();
         [$where, $params] = $this->report->get_base_condition();
@@ -87,7 +87,7 @@ class custom_report_table extends base_report_table {
         // Retrieve all report columns, exit early if there are none. Defining empty columns prevents errors during out().
         $columns = $this->get_active_columns();
         if (empty($columns)) {
-            $this->init_sql("{$maintablealias}.*", "{{$maintable}} {$maintablealias}", $joins, '1=0', []);
+            $this->init_sql("{$maintablealias}.*", "{$maintablesql} {$maintablealias}", $joins, '1=0', []);
             $this->define_columns([0]);
             return;
         }
@@ -99,7 +99,7 @@ class custom_report_table extends base_report_table {
         // Also take account of the report setting to show unique rows (only if no columns are being aggregated).
         $showuniquerows = !$hasaggregatedcolumns && $this->persistent->get('uniquerows');
 
-        $columnheaders = $columnsattributes = [];
+        $columnheaders = $columnheaderattributes = $columnattributes = [];
         foreach ($columns as $column) {
             $columnheading = $column->get_persistent()->get_formatted_heading($this->report->get_context());
             $columnheaders[$column->get_column_alias()] = $columnheading !== '' ? $columnheading : $column->get_title();
@@ -132,26 +132,26 @@ class custom_report_table extends base_report_table {
             }
 
             // Generate column attributes to be included in each cell.
-            $columnsattributes[$column->get_column_alias()] = $column->get_attributes();
+            $columnheaderattributes[$column->get_column_alias()] = $column->get_header_attributes();
+            $columnattributes[$column->get_column_alias()] = $column->get_attributes();
         }
 
         $this->define_columns(array_keys($columnheaders));
         $this->define_headers(array_values($columnheaders));
 
         // Add column attributes to the table.
-        $this->set_columnsattributes($columnsattributes);
+        $this->set_columnheadersattributes($columnheaderattributes);
+        $this->set_columnsattributes($columnattributes);
 
         // Table configuration.
         $this->initialbars(false);
         $this->collapsible(false);
         $this->pageable(true);
         $this->set_default_per_page($this->report->get_default_per_page());
-
-        // Initialise table SQL properties.
         $this->set_report_editing(static::REPORT_EDITING);
 
-        $fieldsql = implode(', ', $fields);
-        $this->init_sql($fieldsql, "{{$maintable}} {$maintablealias}", $joins, $where, $params, $groupby);
+        // Initialise table SQL properties.
+        $this->init_sql(implode(', ', $fields), "{$maintablesql} {$maintablealias}", $joins, $where, $params, $groupby);
     }
 
     /**

@@ -29,6 +29,15 @@ use core\context;
  * @package core_question
  */
 class category_manager {
+    /** @var int Move no questions option. */
+    const MOVENOQUESTIONS = 0;
+
+    /** @var int Move in use questions option. */
+    const MOVEINUSEQUESTIONS = 1;
+
+    /** @var int Move all questions option. */
+    const MOVEALLQUESTIONS = 2;
+
     /**
      * Cached checks for managecategories permissions in each context.
      *
@@ -47,6 +56,12 @@ class category_manager {
         $category = $DB->get_record('question_categories', ['id' => $categoryid]);
 
         $transaction = $DB->start_delegated_transaction();
+
+        // Delete any questions that remain in the category.
+        $questionids = $this->get_real_question_ids_in_category($categoryid);
+        foreach ($questionids as $questionid) {
+            question_delete_question($questionid);
+        }
         // Send the children categories to live with their grandparent.
         $DB->set_field('question_categories', 'parent', $category->parent, ['parent' => $category->id]);
 
@@ -61,16 +76,18 @@ class category_manager {
     }
 
     /**
-     * Move questions and then delete the category.
+     * Move questions and then delete the category and any remaining questions.
      *
      * @param int $oldcat id of the old category.
      * @param int $newcat id of the new category.
+     * @param int[] $questionids question ids to be moved.
      */
-    public function move_questions_and_delete_category(int $oldcat, int $newcat): void {
+    public function move_questions_and_delete_category(int $oldcat, int $newcat, array $questionids = []): void {
         global $DB;
         $transaction = $DB->start_delegated_transaction();
         $this->require_can_delete_category($oldcat);
-        $this->move_questions($oldcat, $newcat);
+        // Move specified questions.
+        $this->move_questions($oldcat, $newcat, $questionids);
         $this->delete_category($oldcat);
         $transaction->allow_commit();
     }
@@ -125,13 +142,16 @@ class category_manager {
 
     /**
      * Move questions to another category.
+     * If question ids are not provided then all questions in the target category will be moved.
      *
      * @param int $oldcat id of the old category.
      * @param int $newcat id of the new category.
-     * @throws \dml_exception
+     * @param array $questionids question ids to be moved.
      */
-    public function move_questions(int $oldcat, int $newcat): void {
-        $questionids = $this->get_real_question_ids_in_category($oldcat);
+    public function move_questions(int $oldcat, int $newcat, array $questionids = []): void {
+        if (empty($questionids)) {
+            $questionids = $this->get_real_question_ids_in_category($oldcat);
+        }
         question_move_questions_to_category($questionids, $newcat);
     }
 
@@ -370,6 +390,31 @@ class category_manager {
     }
 
     /**
+     * Returns ids of the questions that are in use in a given category.
+     *
+     * @param int $categoryid id of the category.
+     * @return int[] array of question ids.
+     */
+    public function get_in_use_question_ids_in_category(int $categoryid): array {
+        global $DB;
+
+        $sql = "SELECT q.id
+                  FROM {question} q
+                  JOIN {question_versions} qv ON qv.questionid = q.id
+                  JOIN {question_bank_entries} qbe ON qbe.id = qv.questionbankentryid
+                 WHERE qbe.questioncategoryid = :categoryid";
+
+        $questionids = $DB->get_records_sql($sql, ['categoryid' => $categoryid]);
+        $return = [];
+        foreach ($questionids as $questionid) {
+            if (questions_in_use([$questionid->id])) {
+                $return[] = (int) $questionid->id;
+            }
+        }
+        return $return;
+    }
+
+    /**
      * Get current max sort in a given parent
      *
      * @param int $parentid The ID of the parent category.
@@ -382,5 +427,31 @@ class category_manager {
                  WHERE parent = :parent";
         $lastmax = $DB->get_field_sql($sql, ['parent' => $parentid]);
         return $lastmax ?? 0;
+    }
+
+    /**
+     * Upgrade step to find question categories with the wrong parent category.
+     *
+     * This will find question categories that have a parent in a different context, and set the parent to the top category
+     * of the current context. GROUP BY is to ensure we only get one result for each category, just in case we somehow end up
+     * with multiple top-level categories in a context.
+     *
+     * This could occur before the fix for MDL-86300, where a course restore left question categories that were the child of a top
+     * category with the original top category as the parent, rather than the new top category.
+     *
+     * @todo Deprecate in 6.0 MDL-87844 for Removal in 7.0 MDL-87845.
+     */
+    public static function fix_restored_category_parents(): void {
+        global $DB;
+        $categoriestofix = $DB->get_records_sql("
+            SELECT qc.id as id, MIN(qc3.id) AS parent
+              FROM {question_categories} qc
+              JOIN {question_categories} qc2 ON qc2.id = qc.parent AND qc.contextid != qc2.contextid
+              JOIN {question_categories} qc3 ON qc3.contextid = qc.contextid AND qc3.parent = 0
+          GROUP BY qc.id
+        ");
+        foreach ($categoriestofix as $categorytofix) {
+            $DB->update_record('question_categories', $categorytofix, true);
+        }
     }
 }

@@ -34,10 +34,9 @@ require_once($CFG->dirroot . '/question/type/shortanswer/edit_shortanswer_form.p
  * @package    qtype_shortanswer
  * @copyright  2007 The Open University
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- *
- * @covers \question_type
- * @covers \qtype_shortanswer
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\question_type::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\qtype_shortanswer::class)]
 final class question_type_test extends \advanced_testcase {
     protected $qtype;
 
@@ -77,7 +76,7 @@ final class question_type_test extends \advanced_testcase {
                 13 => new question_possible_response('frog', 1),
                 14 => new question_possible_response('toad', 0.8),
                 15 => new question_possible_response('*', 0),
-                null => question_possible_response::no_response()
+                '' => question_possible_response::no_response(),
             ),
         ), $this->qtype->get_possible_responses($q));
     }
@@ -89,7 +88,7 @@ final class question_type_test extends \advanced_testcase {
             $q->id => array(
                 13 => new question_possible_response('frog', 1),
                 0 => new question_possible_response(get_string('didnotmatchanyanswer', 'question'), 0),
-                null => question_possible_response::no_response()
+                '' => question_possible_response::no_response(),
             ),
         ), $this->qtype->get_possible_responses($q));
     }

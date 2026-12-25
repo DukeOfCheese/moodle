@@ -62,6 +62,7 @@ if ($feedback->anonymous != FEEDBACK_ANONYMOUS_NO OR $feedback->course == SITEID
 $url = new moodle_url('/mod/feedback/show_nonrespondents.php', array('id'=>$cm->id));
 
 $PAGE->set_url($url);
+$PAGE->set_show_navigation_footer(false);
 
 $context = context_module::instance($cm->id);
 
@@ -69,8 +70,6 @@ $context = context_module::instance($cm->id);
 $coursecontext = context_course::instance($course->id);
 
 require_login($course, true, $cm);
-
-$actionbar = new \mod_feedback\output\responses_action_bar($cm->id, $url);
 
 require_capability('mod/feedback:viewreports', $context);
 
@@ -154,7 +153,13 @@ echo $OUTPUT->header();
 
 /** @var \mod_feedback\output\renderer $renderer */
 $renderer = $PAGE->get_renderer('mod_feedback');
-echo $renderer->main_action_bar($actionbar);
+
+// Only show the action bar for non-anonymous users.
+if ($feedback->anonymous == FEEDBACK_ANONYMOUS_NO && $course->id != SITEID) {
+    $actionbar = new \mod_feedback\output\responses_action_bar($cm, $url);
+    echo $renderer->render($actionbar);
+}
+
 if (!manager::can_see_others_in_groups($cm)) {
     // The user is not in a group so show message and exit.
     echo $OUTPUT->notification(get_string('notingroup'));
@@ -240,7 +245,6 @@ if ($showall) {
 $students = feedback_get_incomplete_users($cm, $currentgroup, $sort, $startpage, $pagecount, true);
 //####### viewreports-start
 //print the list of students
-echo $OUTPUT->heading(get_string('non_respondents_students', 'feedback', $matchcount), 4);
 echo isset($groupselect) ? $groupselect : '';
 echo '<div class="clearer"></div>';
 
@@ -272,7 +276,7 @@ if (empty($students)) {
                 'classes' => 'me-1',
                 'value' => $student->id,
                 'label' => get_string('includeuserinrecipientslist', 'mod_feedback', fullname($student)),
-                'labelclasses' => 'accesshide',
+                'labelclasses' => 'visually-hidden',
             ]);
             $data[] = $OUTPUT->render($checkbox);
         }
@@ -292,17 +296,19 @@ if (empty($students)) {
         echo $OUTPUT->container(html_writer::link($allurl, get_string('showall', '', $matchcount)), array(), 'showall');
     }
     if ($canbulkmessaging) {
-        echo '<fieldset class="clearfix">';
+        echo '<fieldset class="clearfix border-bottom-0">';
         echo '<legend class="ftoggler">'.get_string('send_message', 'feedback').'</legend>';
-        echo '<div>';
+        echo '<div class="d-flex flex-column flex-md-row flex-wrap align-items-md-center gap-2 mb-3">';
         echo '<label for="feedback_subject">'.get_string('subject', 'feedback').'&nbsp;</label>';
-        echo '<input type="text" id="feedback_subject" size="50" maxlength="255" name="subject" value="'.s($subject).'" />';
+        echo '<input type="text" id="feedback_subject" size="50" maxlength="255" name="subject" value="' .
+        s($subject) . '" class="form-control"/>';
         echo '</div>';
+        echo html_writer::tag('label', get_string('message'), ['for' => 'edit-message']);
         echo $OUTPUT->print_textarea('message', 'edit-message', $message, 15, 25);
         print_string('formathtml');
         echo '<input type="hidden" name="format" value="'.FORMAT_HTML.'" />';
         echo '<br /><div class="buttons">';
-        echo '<input type="submit" name="send_message" value="'.get_string('send', 'feedback').'" class="btn btn-secondary" />';
+        echo '<input type="submit" name="send_message" value="'.get_string('send', 'feedback').'" class="btn btn-primary" />';
         echo '</div>';
         echo '<input type="hidden" name="sesskey" value="'.sesskey().'" />';
         echo '<input type="hidden" name="action" value="sendmessage" />';
@@ -318,4 +324,3 @@ if (empty($students)) {
 ///////////////////////////////////////////////////////////////////////////
 
 echo $OUTPUT->footer();
-

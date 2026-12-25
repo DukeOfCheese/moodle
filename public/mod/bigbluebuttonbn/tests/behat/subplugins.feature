@@ -1,4 +1,4 @@
-@mod @mod_bigbluebuttonbn @with_bbbext_simple @with_bbbext_complex
+@mod @mod_bigbluebuttonbn @with_bbbext_simple
 Feature: BigBlueButtonBN Subplugins test
   As a BigBlueButtonBN user
   I can list the subplugins the admin settings pages
@@ -86,7 +86,7 @@ Feature: BigBlueButtonBN Subplugins test
     And the BigBlueButtonBN activity "BBB Instance name" has sent recording all its events
     And I run all adhoc tasks
     When I reload the page
-    Then I should see "Done: Raise hand twice in a meeting."
+    Then the "Raise hand twice in a meeting." completion condition of "BBB Instance name" is displayed as "done"
 
   @javascript
   Scenario: I check that custom events are triggered and sent to subplugin when enabled
@@ -131,16 +131,18 @@ Feature: BigBlueButtonBN Subplugins test
 
   @javascript @with_bbbext_complex
   Scenario: I check that subplugins can append or override the navigation settings
-    Given I log in as "admin"
+    Given I disable "complex" "bbbext" plugin
+    And I log in as "admin"
     And I navigate to "Plugins > Activity modules > BigBlueButton > Manage BigBlueButton extension plugins" in site administration
     And I click on "Enable" "link" in the "Complex" "table_row"
     And I am on the "BBB Instance name" "bigbluebuttonbn activity" page logged in as "admin"
     Then I should see "Override Navigation"
     And I should not see "Append Navigation"
 
-  @javascript
+  @javascript @with_bbbext_complex
   Scenario: I check that subplugins can override the view
-    Given I log in as "admin"
+    Given I disable "complex" "bbbext" plugin
+    And I log in as "admin"
     And I am on the "BBB Instance name" "bigbluebuttonbn activity" page logged in as "admin"
     And I should not see "Hello from complex::renderer!"
     And I navigate to "Plugins > Activity modules > BigBlueButton > Manage BigBlueButton extension plugins" in site administration

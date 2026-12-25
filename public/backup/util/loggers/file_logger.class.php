@@ -31,19 +31,31 @@ class file_logger extends base_logger {
 
     protected $fullpath; // Full path to OS file where contents will be stored
     protected $fhandle;  // File handle where all write operations happen
+    /**
+     * @var string Store the relative path for serialization.
+     */
+    protected $relativepath;
 
     public function __construct($level, $showdate = false, $showlevel = false, $fullpath = null) {
         if (empty($fullpath)) {
             throw new base_logger_exception('missing_fullpath_parameter', $fullpath);
         }
-        if (!is_writable(dirname($fullpath))) {
-            throw new base_logger_exception('file_not_writable', $fullpath);
+
+        if (str_starts_with($fullpath, '/') || preg_match('/^[a-zA-Z]:[\/\\\\]/', $fullpath)) {
+            $this->fullpath = $fullpath;
+        } else {
+            $this->relativepath = $fullpath;
+            $backuptempdir = make_backup_temp_directory('');
+            $this->fullpath = $backuptempdir . '/' . $this->relativepath;
+        }
+
+        if (!is_writable(dirname($this->fullpath))) {
+            throw new base_logger_exception('file_not_writable', $this->fullpath);
         }
         // Open the OS file for writing (append)
-        $this->fullpath = $fullpath;
         if ($level > backup::LOG_NONE) { // Only create the file if we are going to log something
             if (! $this->fhandle = fopen($this->fullpath, 'a')) {
-                throw new base_logger_exception('error_opening_file', $fullpath);
+                throw new base_logger_exception('error_opening_file', $this->fullpath);
             }
         }
         parent::__construct($level, $showdate, $showlevel);
@@ -56,16 +68,69 @@ class file_logger extends base_logger {
         }
     }
 
-    public function __sleep() {
+    /**
+     * Serialize the object to an array.
+     *
+     * @return array
+     */
+    public function __serialize(): array {
         if (is_resource($this->fhandle)) {
             // Blindy close the file handler before serialization.
             @fclose($this->fhandle);
             $this->fhandle = null;
         }
-        return array('level', 'showdate', 'showlevel', 'next', 'fullpath');
+        $data = [
+            'level' => $this->level,
+            'showdate' => $this->showdate,
+            'showlevel' => $this->showlevel,
+            'next' => $this->next,
+        ];
+        if ($this->relativepath !== null) {
+            $data['relativepath'] = $this->relativepath;
+        } else {
+            $data['fullpath'] = $this->fullpath;
+        }
+        return $data;
     }
 
-    public function __wakeup() {
+    /**
+     * Unserialize object from array.
+     *
+     * @param array $data Array of object properties.
+     */
+    public function __unserialize(array $data): void {
+        // Normalize keys for backward compatibility with pre-upgrade serialized data.
+        $normalised = [];
+        foreach ($data as $name => $value) {
+            $parts = explode("\x00", (string) $name);
+            $normalised[end($parts)] = $value;
+        }
+
+        $this->fullpath = $normalised['fullpath'] ?? null;
+        $this->relativepath = $normalised['relativepath'] ?? null;
+
+        // Reconstruct fullpath using current backup temp dir.
+        if ($this->relativepath !== null) {
+            $backuptempdir = make_backup_temp_directory('');
+            $this->fullpath = $backuptempdir . '/' . $this->relativepath;
+        } else if ($this->fullpath !== null) {
+            $isabsolute = (str_starts_with($this->fullpath, '/') || preg_match('/^[a-zA-Z]:[\/\\\\]/', $this->fullpath));
+
+            if ($isabsolute && !file_exists(dirname($this->fullpath))) {
+                $backuptempdir = make_backup_temp_directory('');
+                $this->fullpath = $backuptempdir . '/' . basename($this->fullpath);
+            } else if (!$isabsolute) {
+                // Relative path stored in fullpath, reconstruct against current backuptempdir.
+                $backuptempdir = make_backup_temp_directory('');
+                $this->fullpath = $backuptempdir . '/' . $this->fullpath;
+            }
+        }
+
+        $this->level = $normalised['level'] ?? null;
+        $this->showdate = $normalised['showdate'] ?? null;
+        $this->showlevel = $normalised['showlevel'] ?? null;
+        $this->next = $normalised['next'] ?? null;
+
         if ($this->level > backup::LOG_NONE) { // Only create the file if we are going to log something
             if (! $this->fhandle = fopen($this->fullpath, 'a')) {
                 throw new base_logger_exception('error_opening_file', $this->fullpath);

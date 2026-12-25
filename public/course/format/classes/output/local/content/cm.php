@@ -206,7 +206,7 @@ class cm implements named_templatable, renderable {
         $data->afterlink = $this->mod->afterlink;
 
         $activitybadgedata = $this->mod->get_activitybadge($output);
-        if (!empty($activitybadgedata)) {
+        if (!empty($activitybadgedata->badgecontent)) {
             $data->activitybadge = $activitybadgedata;
         }
 
@@ -227,10 +227,14 @@ class cm implements named_templatable, renderable {
             return false;
         }
         $activitydates = \core\activity_dates::get_dates_for_module($this->mod, $USER->id);
-        $templatedata = new \core_course\output\activity_dates($activitydates);
-        $data->dates = $templatedata->export_for_template($output);
+        $component = new \core_course\output\activity_dates_component($activitydates);
+        $hasdates = $component->has_dates();
+        $data->dates = (object) [
+            'hasdates' => $hasdates,
+            'activitydates' => $hasdates ? $output->render($component) : '',
+        ];
 
-        return $data->dates->hasdates;
+        return $hasdates;
     }
 
     /**
@@ -313,7 +317,6 @@ class cm implements named_templatable, renderable {
         if (!$this->format->show_editor($editcaps)) {
             return false;
         }
-        $returnsection = $this->format->get_sectionnum();
         // Edit actions.
         $controlmenu = new $this->controlmenuclass(
             $this->format,
@@ -325,7 +328,8 @@ class cm implements named_templatable, renderable {
 
         if (!$this->format->supports_components()) {
             // Add the legacy YUI move link.
-            $data->moveicon = course_get_cm_move($this->mod, $returnsection);
+            $returnoptions = $this->format->get_return_options($this->section);
+            $data->moveicon = course_get_cm_move($this->mod, $returnoptions);
         }
         return true;
     }

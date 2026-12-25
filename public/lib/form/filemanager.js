@@ -70,6 +70,8 @@ M.form_filemanager.init = function(Y, options) {
     Y.extend(FileManagerHelper, Y.Base, {
         api: M.cfg.wwwroot+'/repository/draftfiles_ajax.php',
         menus: {},
+        // Holds the progress bar elements for selected file.
+        progressBars: {},
         initializer: function(options) {
             this.options = options;
             if (options.mainfile) {
@@ -119,17 +121,16 @@ M.form_filemanager.init = function(Y, options) {
             this.selectnode.setAttribute('role', 'dialog');
             this.selectnode.generateID();
 
-            var labelid = 'fm-dialog-label_'+ this.selectnode.get('id');
             this.selectui = new M.core.dialogue({
                 draggable    : true,
-                headerContent: '<h3 id="' + labelid +'">' + M.util.get_string('edit', 'moodle') + '</h3>',
+                headerContent: M.util.get_string('edit', 'moodle'),
                 bodyContent  : this.selectnode,
                 centered     : true,
                 width        : '480px',
                 modal        : true,
                 visible      : false
             });
-            Y.one('#'+this.selectnode.get('id')).setAttribute('aria-labelledby', labelid);
+            Y.one('#'+this.selectnode.get('id')).setAttribute('aria-labelledby', this.selectui.get('id') + '-wrap-header-text');
             this.selectui.hide();
             this.setup_select_file();
             // setup buttons onclick events
@@ -254,12 +255,27 @@ M.form_filemanager.init = function(Y, options) {
                 }
             }, true);
         },
-        /** displays message in a popup */
-        print_msg: function(msg, type, options) {
+        /**
+         * Displays a message in a popup dialog.
+         *
+         * @param {string} msg - The message to display in the popup.
+         * @param {string} type - The type of message ('error' or 'info').
+         * @param {Object} [options] - Additional options for the dialog (e.g., previousActiveElement).
+         * @param {string|number} [errorCode] - Optional error code for further identification.
+         * @returns {void}
+         */
+        print_msg: function(msg, type, options, errorCode) {
+            options = options || {};
             var header = M.util.get_string('error', 'moodle');
             if (type != 'error') {
                 type = 'info'; // one of only two types excepted
                 header = M.util.get_string('info', 'moodle');
+            }
+            if (errorCode === 'invalidfiletype') {
+                header = M.util.get_string('invalidfiletypetitle', 'repository');
+            }
+            if (errorCode === 'filenametoolong') {
+                header = M.util.get_string('filenametoolongtitle', 'repository');
             }
             if (!this.msg_dlg) {
                 this.msg_dlg_node = Y.Node.create(M.form_filemanager.templates.message);
@@ -283,8 +299,13 @@ M.form_filemanager.init = function(Y, options) {
             }
 
             this.msg_dlg.set('headerContent', header);
-            this.msg_dlg_node.removeClass('fp-msg-info').removeClass('fp-msg-error').addClass('fp-msg-'+type)
-            this.msg_dlg_node.one('.fp-msg-text').setContent(Y.Escape.html(msg));
+            this.msg_dlg_node.removeClass('fp-msg-info').removeClass('fp-msg-error').addClass('fp-msg-' + type);
+            if (errorCode === 'invalidfiletype') {
+                // Allow HTML for accepted file types list.
+                this.msg_dlg_node.one('.fp-msg-text').setContent(msg);
+            } else {
+                this.msg_dlg_node.one('.fp-msg-text').setContent(Y.Escape.html(msg));
+            }
             this.msg_dlg.show();
         },
         is_disabled: function() {
@@ -843,6 +864,11 @@ M.form_filemanager.init = function(Y, options) {
                     this.print_msg(M.util.get_string('enternewname', 'repository'), 'error');
                     return;
                 }
+                if (Array.from(newfilename).length > options.maxfilenamelength) {
+                    this.print_msg(M.util.get_string('filenametoolong', 'repository', options.maxfilenamelength),
+                        'error', options, 'filenametoolong');
+                    return;
+                }
 
                 if ((filenamechanged || filepathchanged) && !confirmed) {
                     var warnings = '';
@@ -850,16 +876,41 @@ M.form_filemanager.init = function(Y, options) {
                     var originalextension = (originalfilenamearr.length > 1) ? originalfilenamearr.pop() : "";
                     var newfilenamearr = newfilename.split('.');
                     var newextension = (newfilenamearr.length > 1) ? newfilenamearr.pop() : "";
+                    const fileManager = Y.one('#filemanager-' + this.client_id)
+                        || Y.one('#filepicker-wrapper-' + this.client_id);
+                    const fileTypesDescription = fileManager.get('parentNode').one('.form-filetypes-descriptions');
+                    let acceptedTypes = fileTypesDescription
+                        ? fileTypesDescription.getAttribute('data-all-allowed-extensions')
+                        : '';
+                    let stringVars;
 
                     if (newextension !== originalextension) {
                         if (newextension === "") {
                             var string = M.util.get_string('originalextensionremove', 'repository', originalextension);
+                        } else if (!this.isValidFileType(`.${newextension}`, acceptedTypes)) {
+                            stringVars = {
+                                fileextension: Y.Escape.html(newextension),
+                                acceptedfiletypes: fileTypesDescription ? fileTypesDescription.getContent() : '',
+                            };
+                            this.print_msg(
+                                M.util.get_string('updateinvalidfiletype', 'repository', stringVars),
+                                'error',
+                                options,
+                                'invalidfiletype',
+                            );
+                            // Revert the filename input to the original value.
+                            selectnode.one('.fp-saveas input').set('value', fileinfo.fullname);
+                            return;
                         } else {
-                            var stringvars = {
-                                originalextension: originalextension,
-                                newextension: newextension
+                            stringVars = {
+                                originalextension: Y.Escape.html(originalextension),
+                                newextension: Y.Escape.html(newextension),
                             }
-                            string = M.util.get_string('originalextensionchange', 'repository', stringvars);
+                            dialog_options.stringTitleKey = 'updatefileextensiontitle';
+                            dialog_options.stringTitleComponent = 'repository';
+                            dialog_options.message = M.util.get_string('originalextensionchange', 'repository', stringVars);
+                            this.show_confirm_dialog(dialog_options);
+                            return;
                         }
                         warnings = warnings.concat('<li>', string, '</li>');
                     }
@@ -907,15 +958,49 @@ M.form_filemanager.init = function(Y, options) {
             });
         },
         /**
+         * Validate a file extension against accepted types.
+         *
+         * @param {string} fileExtension - Extension including dot (e.g. ".jpg").
+         * @param {string} acceptedTypes - "*" | "optimised_image .png ..." names of extensions allowed.
+         * @returns {boolean} Whether the file is allowed.
+         */
+        isValidFileType: function(fileExtension, acceptedTypes) {
+            // If there are no accepted types, all file types are valid.
+            if (!acceptedTypes) {
+                return true;
+            }
+
+            const ext = fileExtension.toLowerCase().startsWith('.')
+                ? fileExtension.toLowerCase()
+                : `.${fileExtension.toLowerCase()}`;
+
+            const accepted = acceptedTypes
+                .toLowerCase()
+                .split(/\s+/)
+                .filter(Boolean);
+
+            return accepted.includes(ext);
+        },
+        /**
          * Displays a confirmation dialog
-         * Expected attributes in dialog_options: message, callback, callbackargs(optional), scope(optional)
+         *
+         * @param {Object} dialogOptions - options for the confirmation dialog.
+         *   - message: The dialog message.
+         *   - callback: Function to call on confirmation.
+         *   - callbackargs (optional): Arguments for the callback.
+         *   - scope (optional): Scope for the callback.
+         *   - stringTitleKey (optional): String key for the dialog title (default: 'confirm').
+         *   - stringTitleComponent (optional): Language component for the title (default: 'moodle').
          */
         show_confirm_dialog: function(dialogOptions) {
+            const stringTitleKey = dialogOptions.stringTitleKey ? dialogOptions.stringTitleKey : 'confirm';
+            const stringTitleComponent = dialogOptions.stringTitleComponent ? dialogOptions.stringTitleComponent : 'moodle';
+            const buttonKey = dialogOptions.stringTitleKey && dialogOptions.stringTitleKey ? 'rename' : 'yes';
             require(['core/notification', 'core/str'], function(Notification, Str) {
                 Notification.saveCancelPromise(
-                    Str.get_string('confirm', 'moodle'),
+                    Str.get_string(stringTitleKey, stringTitleComponent),
                     dialogOptions.message,
-                    Str.get_string('yes', 'moodle')
+                    Str.get_string(buttonKey, 'moodle'),
                 ).then(function() {
                     dialogOptions.callback.apply(dialogOptions.scope, dialogOptions.callbackargs);
                     return;
@@ -1191,20 +1276,17 @@ M.form_filemanager.init = function(Y, options) {
             }
             // Load popover for the filemanager content.
             var filepickerContent = Y.one('.filemanager.fp-file');
-            require(['theme_boost/bootstrap/popover'], function(Popover) {
+            require(['bootstrap'], function({Popover}) {
                 var popoverTriggerList = filepickerContent.getDOMNode().querySelectorAll('[data-bs-toggle="popover"]');
                 popoverTriggerList.forEach((popoverTriggerEl) => {
                     new Popover(popoverTriggerEl);
                 });
             });
+
             // update dialog header
-            var nodename = node.fullname;
-            // Limit the string length so it fits nicely on mobile devices
-            var namelength = 50;
-            if (nodename.length > namelength) {
-                nodename = nodename.substring(0, namelength) + '...';
-            }
-            Y.one('#fm-dialog-label_'+selectnode.get('id')).setContent(Y.Escape.html(M.util.get_string('edit', 'moodle')+' '+nodename));
+            Y.one('#' + this.selectui.get('id') + '-wrap-header-text')
+                .setContent(Y.Escape.html(M.util.get_string('edita', 'moodle', node.fullname)));
+
             // show panel
             this.selectui.show();
             Y.one('#'+selectnode.get('id')).focus();
@@ -1237,6 +1319,115 @@ M.form_filemanager.init = function(Y, options) {
                     this.userprefs[name] = value;
                 }.bind(this));
             }
+        },
+        /**
+         * Show the element showing the upload in progress.
+         */
+        showProgress: function() {
+            this.filemanager.addClass('fpupload-inprogress');
+        },
+        /**
+         * Hide the element showing upload in progress.
+         */
+        hideProgress: function() {
+            this.filemanager.removeClass('fpupload-inprogress');
+        },
+        /**
+         * Clear the all progress bars.
+         */
+        clearProgress: function() {
+            Object.keys(this.progressBars).forEach(fileName => {
+                this.progressBars[fileName].progressOuter.remove(true);
+                delete this.progressBars[fileName];
+            });
+        },
+        /**
+         * Entry point for starting the upload process.
+         */
+        startUpload: function() {
+            this.clearProgress();
+            this.showProgress();
+            // Trigger form upload start events.
+            this.notifyUploadStarted();
+            // Hide the add file button while uploading.
+            this.filemanager.one('.fp-btn-add a').hide();
+        },
+        /**
+         * Finish uploading.
+         */
+        uploadFinished: function() {
+            this.clearProgress();
+            this.hideProgress();
+            // Trigger form upload complete events.
+            this.notifyUploadCompleted();
+            // Hide the add file button when upload finished.
+            this.filemanager.one('.fp-btn-add a').show();
+        },
+        /**
+         * Start to show the progress of the uploaded file.
+         *
+         * @param {String} fileName Name of file upload.
+         */
+        startProgress: function(fileName) {
+            if (this.progressBars[fileName] !== undefined) {
+                return;
+            }
+            let displayFileName = fileName;
+            const truncated = displayFileName.length > 50;
+            if (truncated) {
+                displayFileName = displayFileName.slice(0, 49);
+            }
+            displayFileName = Y.Escape.html(displayFileName);
+            if (truncated) {
+                displayFileName += '&hellip;';
+            }
+            const progressOuter = Y.Node.create(`
+                <div>${displayFileName}
+                    <div class="progress">
+                        <div class="progress-bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+                            <span class="visually-hidden"></span>
+                        </div>
+                    </div>
+                </div>
+            `);
+            const progressInner = progressOuter.one('.progress-bar');
+            const progressInnerText = progressInner.one('.visually-hidden');
+            let progressContainer = this.filemanager.one('.fpupload-progressbars');
+            progressContainer.append(progressOuter);
+
+            this.progressBars[fileName] = {
+                progressOuter: progressOuter,
+                progressInner: progressInner,
+                progressInnerText: progressInnerText,
+            };
+        },
+        /**
+         * Show the current progress of the uploaded file.
+         *
+         * @param {String} fileName Name of file upload.
+         * @param {Number} percent  The completion percentage.
+         */
+        updateProgress(fileName, percent) {
+            this.startProgress(fileName);
+            this.progressBars[fileName].progressInner.setStyle('width', `${percent}%`);
+            this.progressBars[fileName].progressInner.setAttribute('aria-valuenow', percent);
+            this.progressBars[fileName].progressInnerText.setContent(`${percent}% ${M.util.get_string('complete', 'moodle')}`);
+        },
+        /**
+         * Trigger form upload start events.
+         */
+        notifyUploadStarted() {
+            require(['core_form/events'], FormEvent => {
+                FormEvent.notifyUploadStarted(this.filemanager.get('id'));
+            });
+        },
+        /**
+         * Trigger upload completed event.
+         */
+        notifyUploadCompleted() {
+            require(['core_form/events'], FormEvent => {
+                FormEvent.notifyUploadCompleted(this.filemanager.get('id'));
+            });
         },
     });
 

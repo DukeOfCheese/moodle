@@ -679,7 +679,7 @@ abstract class assign_plugin {
      * If this plugin can participate in a webservice (save_submission or save_grade),
      * return a list of external_params to be included in the definition of that webservice.
      *
-     * @return external_description|null
+     * @return \core_external\external_description|null
      */
     public function get_external_parameters() {
         return null;
@@ -704,5 +704,25 @@ abstract class assign_plugin {
      */
     public function get_config_for_external() {
         return array();
+    }
+
+    /**
+     * To be overridden by plugins.
+     * Are there extra columns to display per marker if there are multiple allocated markers?
+     * @return bool
+     */
+    public function has_marker_columns(): bool {
+        return false;
+    }
+
+    /**
+     * To be overridden by plugins.
+     * Return the array of extra marker columns for things like quick grading.
+     *
+     * @param int $markernumber The marker number.
+     * @return array [headertitle => columntext]
+     */
+    public function get_marker_columns(int $markernumber): array {
+        return [];
     }
 }

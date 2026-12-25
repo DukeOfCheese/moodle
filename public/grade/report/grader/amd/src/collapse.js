@@ -24,7 +24,7 @@ import * as Repository from 'gradereport_grader/collapse/repository';
 import search_combobox from 'core/comboboxsearch/search_combobox';
 import {renderForPromise, replaceNodeContents, replaceNode} from 'core/templates';
 import {debounce} from 'core/utils';
-import Dropdown from 'theme_boost/bootstrap/dropdown';
+import {Dropdown} from 'bootstrap';
 import {getStrings} from 'core/str';
 import CustomEvents from "core/custom_interaction_events";
 import storage from 'core/localstorage';
@@ -426,6 +426,7 @@ export default class ColumnSearch extends search_combobox {
      * @param {HTMLElement} element The element to update.
      */
     async updateDisplayForElement(element) {
+        const pending = new Pending('core/grade/report/grader:updateDisplayForElement');
         const content = element.querySelector(selectors.content);
         const sort = element.querySelector(selectors.sort);
         const expandButton = element.querySelector(selectors.expandbutton);
@@ -470,6 +471,7 @@ export default class ColumnSearch extends search_combobox {
                 expandButton?.classList.remove('d-none');
             }
         }
+        pending.resolve();
     }
 
     /**

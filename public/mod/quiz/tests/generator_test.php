@@ -23,8 +23,8 @@ namespace mod_quiz;
  * @category   phpunit
  * @copyright  2012 Matt Petro
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers \mod_quiz_generator
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\mod_quiz_generator::class)]
 final class generator_test extends \advanced_testcase {
     public function test_generator(): void {
         global $DB, $SITE;
@@ -137,5 +137,50 @@ final class generator_test extends \advanced_testcase {
         $this->assertObjectHasProperty('id', $newgradeitem);
         $this->assertEquals($quiz->id, $newgradeitem->quizid);
         $this->assertEquals('Awesomeness!', $newgradeitem->name);
+    }
+
+    public function test_generating_overall_feedback(): void {
+        global $DB;
+
+        $this->resetAfterTest(true);
+
+        $course = $this->getDataGenerator()->create_course();
+
+        /** @var \mod_quiz_generator $generator */
+        $generator = $this->getDataGenerator()->get_plugin_generator('mod_quiz');
+        $quiz = $generator->create_instance(
+            [
+                'course' => $course->id,
+                'grade' => 200,
+                'overallfeedbacks' => [
+                    [
+                        'mingrade' => '0',
+                        'maxgrade' => '50%',
+                        'feedbacktext' => '<p>Bad</p>',
+                        'feedbacktextformat' => FORMAT_HTML,
+                    ],
+                    [
+                        'mingrade' => '50%',
+                        'maxgrade' => '100%',
+                        'feedbacktext' => '<p>Good</p>',
+                        'feedbacktextformat' => FORMAT_HTML,
+                    ],
+                ],
+            ],
+        );
+
+        $feedbackrows = $DB->get_records('quiz_feedback', ['quizid' => $quiz->id], 'id ASC');
+        $this->assertCount(2, $feedbackrows);
+
+        $feedbackrows = array_values($feedbackrows);
+        $this->assertEquals(0.0, (float)$feedbackrows[0]->mingrade);
+        $this->assertEquals(100.0, (float)$feedbackrows[0]->maxgrade);
+        $this->assertEquals('<p>Bad</p>', $feedbackrows[0]->feedbacktext);
+        $this->assertEquals(FORMAT_HTML, $feedbackrows[0]->feedbacktextformat);
+
+        $this->assertEquals(100.0, (float)$feedbackrows[1]->mingrade);
+        $this->assertEquals(200.0, (float)$feedbackrows[1]->maxgrade);
+        $this->assertEquals('<p>Good</p>', $feedbackrows[1]->feedbacktext);
+        $this->assertEquals(FORMAT_HTML, $feedbackrows[1]->feedbacktextformat);
     }
 }

@@ -81,6 +81,8 @@ abstract class base {
     protected $singlesection = null;
     /** @var int|null the sectionid when a single section is selected, null when multiple sections are displayed. */
     protected $singlesectionid = null;
+    /** @var bool Whether restrictions should be expanded. */
+    protected $showrestrictionsexpanded = false;
     /** @var course_modinfo the current course modinfo, please use course_format::get_modinfo() */
     private $modinfo = null;
     /** @var array cached instances */
@@ -560,19 +562,20 @@ abstract class base {
      * @return section_info|null
      */
     final public function get_section($section, $strictness = IGNORE_MISSING) {
-        if (is_object($section)) {
-            $sectionnum = $section->section;
+        if ($course = $this->get_course()) {
+            $modinfo = get_fast_modinfo($course);
+            if (is_object($section)) {
+                return $modinfo->get_section_info_by_id($section->id, $strictness);
+            } else {
+                return $modinfo->get_section_info($section, $strictness);
+            }
         } else {
-            $sectionnum = $section;
+            if ($strictness == MUST_EXIST) {
+                throw new moodle_exception('sectionnotexist');
+            } else {
+                return null;
+            }
         }
-        $sections = $this->get_sections();
-        if (array_key_exists($sectionnum, $sections)) {
-            return $sections[$sectionnum];
-        }
-        if ($strictness == MUST_EXIST) {
-            throw new moodle_exception('sectionnotexist');
-        }
-        return null;
     }
 
     /**
@@ -665,6 +668,24 @@ abstract class base {
     }
 
     /**
+     * Set whether restrictions should be expanded.
+     *
+     * @param bool $expanded True if restrictions should be expanded, false otherwise.
+     */
+    public function set_show_restrictions_expanded(bool $expanded): void {
+        $this->showrestrictionsexpanded = $expanded;
+    }
+
+    /**
+     * Get whether restrictions should be expanded.
+     *
+     * @return bool True if restrictions should be expanded, false otherwise.
+     */
+    public function get_show_restrictions_expanded(): bool {
+        return $this->showrestrictionsexpanded;
+    }
+
+    /**
      * Set the current section number to display.
      * Some formats has the hability to swith from one section to multiple sections per page.
      *
@@ -700,18 +721,52 @@ abstract class base {
     }
 
     /**
-     * Returns the section info for the current single section.
+     * Returns the section info for the current section page.
      *
-     * If the course format is not a single section format, this will return null.
+     * If displaying the course main page, this will return null.
+     *
+     * @deprecated since Moodle 5.3
+     * @todo MDL-88498 Final deprecation in Moodle 7.0
+     * @return section_info|null
+     */
+    #[\core\attribute\deprecated(
+        replacement: 'base::get_page_section',
+        since: '5.3',
+        mdl: 'MDL-86284',
+    )]
+    public function get_return_section(): section_info|null {
+        \core\deprecation::emit_deprecation_if_present([$this, __FUNCTION__]);
+        return $this->get_page_section();
+    }
+
+    /**
+     * Returns the section info for the current section page.
+     *
+     * If displaying the course main page, this will return null.
      *
      * @return section_info|null
      */
-    public function get_return_section(): section_info|null {
+    public function get_page_section(): section_info|null {
         if ($this->singlesectionid === null) {
             return null;
         }
         $modinfo = get_fast_modinfo($this->courseid);
         return $modinfo->get_section_info_by_id($this->singlesectionid);
+    }
+
+    /**
+     * Returns the get_view_url() options for returning to a section on the page
+     *
+     * @param section_info|stdClass|null $section
+     * @return int[] Option names must consist of only word characters [a-z,A-Z,0-9,_],
+     *               and option values must be integers.
+     */
+    public function get_return_options(section_info|stdClass|null $section): array {
+        $returnoptions = ['pagesectionid' => $this->get_sectionid() ?? 0];
+        if (!is_null($this->get_sectionnum())) {
+            $returnoptions['sr'] = $this->get_sectionnum();
+        }
+        return $returnoptions;
     }
 
     /**
@@ -896,37 +951,43 @@ abstract class base {
      * @param int|stdClass|section_info|null $section Section object from database or just field course_sections.section
      *     if null the course view page is returned
      * @param array $options options for view URL. At the moment core uses:
+     *     'pagesectionid' (int) the section ID of the page to display (null or 0 for course main page)
+     *     'sr' (int) the section number of the page to display (deprecated since Moodle 5.3)
      *     'navigation' (bool) if true and section not empty, the function returns section page; otherwise, it returns course page.
-     *     'sr' (int) used by course formats to specify to which section to return
      *     'expanded' (bool) if true the section will be shown expanded, true by default
      * @return null|moodle_url
      */
-    public function get_view_url($section, $options = array()) {
+    public function get_view_url($section, $options = []) {
         $course = $this->get_course();
-        $url = new moodle_url('/course/view.php', ['id' => $course->id]);
+        $section = (is_object($section) || is_null($section)) ? $section : $this->get_section($section, IGNORE_MISSING);
 
-        if (array_key_exists('sr', $options)) {
-            $sectionno = $options['sr'];
-        } else if (is_object($section)) {
-            $sectionno = $section->section;
+        // Determine page.
+        if (array_key_exists('pagesectionid', $options)) {
+            $modinfo = $this->get_modinfo();
+            $pagesectionid = $options['pagesectionid'] ?? null;
+            $pagesection = $pagesectionid ? $modinfo->get_section_info_by_id($pagesectionid, IGNORE_MISSING) : null;
+        } else if (array_key_exists('sr', $options)) {
+            // TODO: Remove this in Moodle 7.0 (MDL-88498).
+            $pagesection = !is_null($options['sr']) ? $this->get_section($options['sr'], IGNORE_MISSING) : null;
+        } else if ($options['navigation'] ?? false) {
+            $pagesection = $section;
         } else {
-            $sectionno = $section;
+            $pagesection = null;
         }
-        if ((!empty($options['navigation']) || array_key_exists('sr', $options)) && $sectionno !== null) {
-            // Display section on separate page.
-            $sectioninfo = $this->get_section($sectionno);
-            return new moodle_url('/course/section.php', ['id' => $sectioninfo->id]);
+
+        // Base URL.
+        if (is_null($pagesection)) {
+            $url = new moodle_url('/course/view.php', ['id' => $course->id]);
+        } else {
+            $url = new moodle_url('/course/section.php', ['id' => $pagesection->id]);
         }
-        if ($this->uses_sections() && $sectionno !== null) {
-            // The url includes the parameter to expand the section by default.
-            if (!array_key_exists('expanded', $options)) {
-                $options['expanded'] = true;
+
+        // Add details.
+        if ($this->uses_sections() && $section && ($section->id != $pagesection?->id)) {
+            if ($options['expanded'] ?? true) {
+                $url->param('expandsection', $section->section);
             }
-            if ($options['expanded']) {
-                // This parameter is being set by default.
-                $url->param('expandsection', $sectionno);
-            }
-            $url->set_anchor('section-'.$sectionno);
+            $url->set_anchor('section-' . $section->section);
         }
 
         return $url;
@@ -942,6 +1003,8 @@ abstract class base {
      * @param int|null $targetsectionid optional target section id
      * @param int|null $targetcmid optional target cm id
      * @param moodle_url|null $returnurl optional custom return url
+     * @param stdClass|section_info|null $returnsection section to return to
+     * @param int[] $returnoptions options for generating the return URL
      * @return moodle_url
      */
     public function get_update_url(
@@ -949,7 +1012,9 @@ abstract class base {
         array $ids = [],
         ?int $targetsectionid = null,
         ?int $targetcmid = null,
-        ?moodle_url $returnurl = null
+        ?moodle_url $returnurl = null,
+        stdClass|section_info|null $returnsection = null,
+        array $returnoptions = []
     ): moodle_url {
         $params = [
             'courseid' => $this->get_courseid(),
@@ -974,6 +1039,10 @@ abstract class base {
         if ($returnurl) {
             $params['returnurl'] = $returnurl->out_as_local_url();
         }
+        if (!is_null($returnsection)) {
+            $params['returnsectionid'] = $returnsection->id;
+        }
+        $params['returnoptions'] = $returnoptions;
         return new moodle_url('/course/format/update.php', $params);
     }
 
@@ -1013,6 +1082,8 @@ abstract class base {
             action: $nonajaxaction,
             ids: [$cm->id],
             returnurl: $this->get_view_url($this->get_sectionnum(), ['navigation' => true]),
+            returnsection: $cm->get_section_info(),
+            returnoptions: $this->get_return_options($cm->get_section_info()),
         );
     }
 
@@ -1285,6 +1356,11 @@ abstract class base {
         $elements = array();
         if ($forsection) {
             $options = $this->section_format_options(true);
+            // Add the component field, so course formats can hide other fields as appropriate.
+            $options = array_merge(
+                ['component' => ['default' => '', 'type' => PARAM_TEXT, 'label' => '', 'element_type' => 'hidden']],
+                $options,
+            );
         } else {
             $options = $this->course_format_options(true);
         }
@@ -1297,12 +1373,21 @@ abstract class base {
                 $args = array_merge($args, $option['element_attributes']);
             }
             $elements[] = call_user_func_array(array($mform, 'addElement'), $args);
+            $helpcomponent = 'format_' . $this->get_format();
+            if (isset($option['help_component'])) {
+                $helpcomponent = $option['help_component'];
+            }
             if (isset($option['help'])) {
-                $helpcomponent = 'format_'. $this->get_format();
-                if (isset($option['help_component'])) {
-                    $helpcomponent = $option['help_component'];
-                }
                 $mform->addHelpButton($optionname, $option['help'], $helpcomponent);
+            }
+            if (isset($option['inline_help'])) {
+                $helpdata = get_formatted_help_string($option['inline_help'], $helpcomponent);
+                $helptext = $helpdata->text ?? '';
+                if (isset($helpdata->completedoclink)) {
+                    $helptext .= " {$helpdata->completedoclink}";
+                }
+                $mform->addElement('static', $optionname . '_desc', '', $helptext);
+                $elements[] = $mform->getElement($optionname . '_desc');
             }
             if (isset($option['type'])) {
                 $mform->setType($optionname, $option['type']);
@@ -1689,8 +1774,8 @@ abstract class base {
         // but there is some available info text which explains the reason & should display,
         // OR it is hidden but the course has a setting to display hidden sections as unavailable.
         return $section->uservisible ||
-            ($section->visible && !$section->available && !empty($section->availableinfo)) ||
-            (!$section->visible && !$hidesections);
+            ($section->visible || !$hidesections)
+            && ($section->available || !empty($section->availableinfo));
     }
 
     /**
@@ -1813,7 +1898,7 @@ abstract class base {
         // Move the section to the end.
         $sectionactions = \core_courseformat\formatactions::section($course);
         $modinfo = get_fast_modinfo($course);
-        $sectioninfo = $modinfo->get_section_info($section->section);
+        $sectioninfo = $modinfo->get_section_info_by_id($section->id);
         $sectionactions->move_at($sectioninfo, $lastsection);
 
         // Delete all modules from the section.
@@ -1893,7 +1978,7 @@ abstract class base {
         $displayvalue = $title = get_section_name($section->course, $section);
         if ($linkifneeded) {
             // Display link under the section name if the course format setting is to display one section per page.
-            $url = course_get_url($section->course, $section->section, array('navigation' => true));
+            $url = course_get_url($section->course, $section, ['navigation' => true]);
             if ($url) {
                 $displayvalue = html_writer::link($url, $title);
             }
@@ -2039,7 +2124,7 @@ abstract class base {
         $renderer = $this->get_renderer($PAGE);
 
         if (!($section instanceof section_info)) {
-            $section = $modinfo->get_section_info($section->section);
+            $section = $modinfo->get_section_info_by_id($section->id);
         }
 
         if (!is_null($sr)) {
@@ -2182,7 +2267,12 @@ abstract class base {
                     continue;
                 }
                 if (!$originalcm->deletioninprogress) {
-                    duplicate_module($course, $originalcm, $newsection->id, false);
+                    $cmaction = \core_courseformat\formatactions::cm($course->id);
+                    $cmaction->duplicate(
+                        cmid: $originalcm->id,
+                        targetsectionid: $newsection->id,
+                        newname: $originalcm->name  // Do not change name.
+                    );
                 }
             }
         }
@@ -2220,5 +2310,14 @@ abstract class base {
             return false;
         }
         return true;
+    }
+
+    /**
+     * Determines whether the course format supports linear navigation.
+     *
+     * @return bool True if linear navigation is supported, false otherwise.
+     */
+    public static function uses_linear_navigation(): bool {
+        return false;
     }
 }

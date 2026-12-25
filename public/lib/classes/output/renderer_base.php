@@ -101,6 +101,8 @@ class renderer_base {
             $pixhelper = new mustache_pix_helper($this);
             $shortentexthelper = new mustache_shorten_text_helper();
             $userdatehelper = new mustache_user_date_helper();
+            $reacthelper = new mustache_react_helper();
+            $htmldatetimehelper = new mustache_html_datetime_helper();
 
             // We only expose the variables that are exposed to JS templates.
             $safeconfig = $this->page->requires->get_config_for_javascript($this->page, $this);
@@ -113,6 +115,8 @@ class renderer_base {
                 'pix' => [$pixhelper, 'pix'],
                 'shortentext' => [$shortentexthelper, 'shorten'],
                 'userdate' => [$userdatehelper, 'transform'],
+                'htmldatetime' => [$htmldatetimehelper, 'transform'],
+                'react' => [$reacthelper, 'react'],
             ];
 
             $this->mustache = new mustache_engine([
@@ -146,6 +150,27 @@ class renderer_base {
         $this->opencontainers = $page->opencontainers;
         $this->page = $page;
         $this->target = $target;
+    }
+
+    /**
+     * Render a React component with the given context
+     *
+     * The module name will be prefixed with the `@moodle/lms/` namespace,
+     * so the component name should be the path to the component within the
+     * `lms` package.
+     *
+     * @param string $modulename
+     * @param stdClass $props
+     * @return string
+     */
+    public function render_react_component(
+        string $modulename,
+        stdClass $props,
+    ): string {
+        return html_writer::react_component(
+            "@moodle/lms/{$modulename}",
+            $props,
+        );
     }
 
     /**
@@ -238,6 +263,15 @@ class renderer_base {
                 // Note: This has a higher priority than the named_templatable to allow the theme to override the template.
                 return $this->$rendermethod($widget);
             }
+        }
+
+        if ($widget instanceof react_component_renderable) {
+            // This is a react renderable.
+            // Render the react component with the provided props.
+            return $this->render_react_component(
+                $widget->get_react_component_name(),
+                $widget->get_react_component_props($this),
+            );
         }
 
         if ($widget instanceof named_templatable) {

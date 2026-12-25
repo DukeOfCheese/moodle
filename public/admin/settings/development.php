@@ -33,11 +33,6 @@ if ($hassiteconfig) { // Speedup for non-admins, add all caps used on this page.
         new lang_string('enablecourserelativedates', 'core_admin'),
         new lang_string('enablecourserelativedates_desc', 'core_admin'), 0));
 
-    // Sharing to MoodleNet setting.
-    $temp->add(new admin_setting_configcheckbox('enablesharingtomoodlenet',
-        new lang_string('enablesharingtomoodlenet', 'core_admin'),
-        new lang_string('enablesharingtomoodlenet_desc', 'core_admin'), 0));
-
     // New communication subsystem setting.
     $temp->add(new admin_setting_configcheckbox('enablecommunicationsubsystem',
         new lang_string('enablecommunicationsubsystem', 'core_admin'),
@@ -114,7 +109,9 @@ if ($hassiteconfig) { // Speedup for non-admins, add all caps used on this page.
         something: new admin_externalpage(
             name: 'swaggerui',
             visiblename: new lang_string('swaggerui', 'admin'),
-            url: "$CFG->wwwroot/admin/swaggerui.php",
+            url: \core\router\util::get_path_for_callable(
+                [\core_admin\route\controller\swagger_controller::class, 'display']
+            ),
         ),
     );
 

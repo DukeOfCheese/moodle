@@ -25,8 +25,8 @@ use core_ai\aiactions\responses\response_generate_image;
  * @package    core_ai
  * @copyright  2024 Matt Porritt <matt.porritt@moodle.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \core_ai\aiactions\responses\response_generate_image
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_ai\aiactions\responses\response_generate_image::class)]
 final class response_generate_image_test extends \advanced_testcase {
     /**
      * Test get_basename.
@@ -37,7 +37,7 @@ final class response_generate_image_test extends \advanced_testcase {
         );
 
         $this->assertTrue($actionresponse->get_success());
-        $this->assertEquals('generate_image', $actionresponse->get_actionname());
+        $this->assertEquals(\core_ai\aiactions\generate_image::class, $actionresponse->get_actionname());
     }
 
     /**

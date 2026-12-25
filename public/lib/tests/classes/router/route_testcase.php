@@ -22,6 +22,10 @@ use core\router\route_loader_interface;
 use core\router\schema\openapi_base;
 use core\router\schema\referenced_object;
 use core\router\schema\specification;
+use core\router\scope\scopeset;
+use core\router\scope\unknown_scope;
+use core\router\scope\unscoped_resource;
+use core\router\util;
 use stdClass;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\ServerRequest;
@@ -43,6 +47,9 @@ use Slim\Routing\RouteContext;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 abstract class route_testcase extends \advanced_testcase {
+    /** @var string|null The basepath for test requests. Set to null to use the default. */
+    protected ?string $basepath = null;
+
     /**
      * Update the test route loader using the supplied callback.
      *
@@ -54,6 +61,16 @@ abstract class route_testcase extends \advanced_testcase {
         $routeloader = \core\di::get(mocking_route_loader::class);
         $modifier($routeloader);
         \core\di::set(route_loader_interface::class, $routeloader);
+    }
+
+    /**
+     * Reset the basepath before each test to ensure a clean state.
+     *
+     * @return void
+     */
+    #[\PHPUnit\Framework\Attributes\Before]
+    public function reset_basepath(): void {
+        $this->basepath = null;
     }
 
     /**
@@ -145,8 +162,8 @@ abstract class route_testcase extends \advanced_testcase {
      *
      * @return App
      */
-    protected function get_app(): App {
-        $router = $this->get_router();
+    protected function get_app(?string $basepath = null): App {
+        $router = $this->get_router($basepath);
 
         return $router->get_app();
     }
@@ -154,16 +171,43 @@ abstract class route_testcase extends \advanced_testcase {
     /**
      * Get a fully-configured instance of the Moodle Routing Application.
      *
-     * @param string $basepath The basepath for the router
+     * @param ?string $basepath The basepath for the router
      * @return router
      */
-    protected function get_router(string $basepath = ''): router {
+    protected function get_router(?string $basepath = null): router {
+        if ($basepath === null) {
+            $basepath = $this->get_basepath();
+        }
+
         \core\di::set(
             router::class,
             \DI\autowire(router::class)->constructorParameter('basepath', $basepath),
         );
 
         return \core\di::get(router::class);
+    }
+
+    /**
+     * Get the basepath for test requests.
+     *
+     * @return string
+     */
+    protected function get_basepath(): string {
+        if ($this->basepath === null) {
+            $this->basepath = rtrim((new \moodle_url('/'))->get_path(), '/');
+        }
+
+        return $this->basepath;
+    }
+
+    /**
+     * Override the basepath for test requests.
+     *
+     * @param string $basepath
+     * @return void
+     */
+    protected function set_basepath(string $basepath): void {
+        $this->basepath = $basepath;
     }
 
     /**
@@ -230,7 +274,7 @@ abstract class route_testcase extends \advanced_testcase {
         array $serverparams = [],
         ?\core\router\route $route = null,
     ): ServerRequestInterface {
-        $uri = new Uri($prefix . $path);
+        $uri = new Uri($this->get_basepath() . $prefix . $path);
 
         $request = new ServerRequest(
             method: $method,
@@ -320,6 +364,16 @@ abstract class route_testcase extends \advanced_testcase {
         array $cookies = [],
         array $serverparams = [],
     ): ResponseInterface {
+        $sesskeymethods = [
+            'DELETE',
+            'PATCH',
+            'POST',
+            'PUT',
+        ];
+        if (in_array($method, $sesskeymethods, true)) {
+            $headers['X-Moodle-Sesskey'] = sesskey();
+        }
+
         return $this->process_request(
             method: $method,
             path: $path,
@@ -391,7 +445,7 @@ abstract class route_testcase extends \advanced_testcase {
         ResponseInterface $response,
         ?int $statuscode = 200,
     ): void {
-        $this->assertInstanceOf(Response::class, $response);
+        $this->assertInstanceOf(ResponseInterface::class, $response);
         $this->assertEquals(
             $statuscode,
             $response->getStatusCode(),
@@ -409,7 +463,7 @@ abstract class route_testcase extends \advanced_testcase {
         ResponseInterface $response,
         ?int $responsecode = null,
     ): void {
-        $this->assertInstanceOf(Response::class, $response);
+        $this->assertInstanceOf(ResponseInterface::class, $response);
         $this->assertNotEquals(
             200,
             $response->getStatusCode(),
@@ -422,12 +476,13 @@ abstract class route_testcase extends \advanced_testcase {
             );
         }
 
+        // The payload must conform to the RFC-9457 (Problem Details for HTTP APIs) format.
         $payload = $this->decode_response($response);
-        $this->assertObjectHasProperty('message', $payload);
-        $this->assertObjectHasProperty('stacktrace', $payload);
-        foreach ($payload->stacktrace as $frame) {
-            $this->assertObjectNotHasProperty('args', $frame);
-        }
+        $this->assertObjectHasProperty('type', $payload);
+        $this->assertObjectHasProperty('title', $payload);
+        $this->assertObjectHasProperty('status', $payload);
+        $this->assertObjectHasProperty('detail', $payload);
+        $this->assertEquals($response->getStatusCode(), $payload->status);
     }
 
     /**
@@ -441,8 +496,7 @@ abstract class route_testcase extends \advanced_testcase {
         $this->assert_exception_response($response, 400);
 
         $payload = $this->decode_response($response);
-        $this->assertObjectHasProperty('errorcode', $payload);
-        $this->assertEquals('invalidparameter', $payload->errorcode);
+        $this->assertEquals('Bad Request', $payload->title);
     }
 
     /**
@@ -456,7 +510,7 @@ abstract class route_testcase extends \advanced_testcase {
         $this->assert_exception_response($response, 403);
 
         $payload = $this->decode_response($response);
-        $this->assertObjectHasProperty('errorcode', $payload);
+        $this->assertEquals('Forbidden', $payload->title);
     }
 
     /**
@@ -470,7 +524,182 @@ abstract class route_testcase extends \advanced_testcase {
         $this->assert_exception_response($response, 404);
 
         $payload = $this->decode_response($response);
-        $this->assertObjectHasProperty('errorcode', $payload);
+        $this->assertEquals('Not Found', $payload->title);
+    }
+
+    /**
+     * Assert that the specified route/method does not require any scope to be granted.
+     *
+     * This only passes if the method is explicitly marked with #[unscoped_resource]. A method with no
+     * #[scopeset] attributes for any other reason (for example, because it could not be resolved to a class
+     * method at all) is not considered a valid "unscoped" declaration, and will fail this assertion.
+     *
+     * @param callable|array|string $callable The route method to check, for example [my_api::class, 'method']
+     */
+    protected function assert_route_is_unscoped(
+        callable|array|string $callable,
+    ): void {
+        $methodinfo = util::get_reflected_method_from_callable($callable);
+        $this->assertNotNull($methodinfo, 'Unable to resolve the callable to a class method.');
+        $this->assertNotEmpty(
+            $methodinfo->getAttributes(unscoped_resource::class),
+            'The method is not explicitly marked with #[unscoped_resource].',
+        );
+        $this->assertSame([], util::get_all_required_scopes_for_method($callable));
+    }
+
+    /**
+     * Assert that the specified route/method requires at least one scope to be granted.
+     *
+     * This only checks that a scope decision has been made (i.e. that at least one #[scopeset] attribute is
+     * present) without resolving or comparing the specific scope identifiers required. It is therefore safe
+     * to use even where a scope referenced by the route does not exist in this version of Moodle (for
+     * example, in a plugin which targets a scope only added in a future Moodle release), because it never
+     * calls get_identifier() on any individual scope.
+     *
+     * This is the assertion to reach for when writing a blanket "no route was accidentally left unscoped"
+     * regression test, or when a plugin cannot guarantee that all of the scopes it depends on exist on every
+     * Moodle version it supports.
+     *
+     * @param callable|array|string $callable The route method to check, for example [my_api::class, 'method']
+     */
+    protected function assert_route_is_scoped(
+        callable|array|string $callable,
+    ): void {
+        $scopesets = util::get_all_required_scopes_for_method($callable);
+        if (count($scopesets) === 0) {
+            $rcm = new \ReflectionMethod($callable[0], $callable[1]);
+            $unscoped = $rcm->getAttributes(unscoped_resource::class);
+            if (empty($unscoped)) {
+                $this->fail(
+                    'The route does not declare any required scopes, and is not marked as #[unscoped_resource].'
+                );
+            }
+        } else {
+            $this->assertNotEmpty(
+                $scopesets,
+                'The route does not declare any required scopes, and is not marked as #[unscoped_resource].',
+            );
+        }
+    }
+
+    /**
+     * Assert that the specified route/method requires exactly the given set(s) of scopes.
+     *
+     * The expected scopes are expressed as an array of scope sets, each scope set being an ordered list of
+     * scope identifiers which are all required together (an AND condition, mirroring a single #[scopeset]
+     * attribute). Multiple scope sets represent alternative ways of satisfying the route (an OR condition,
+     * mirroring multiple #[scopeset] attributes on the same method).
+     *
+     * A scope set which requires a scope that cannot be resolved to an identifier (for example, because it
+     * targets a scope which only exists in a different version of Moodle to the one currently running) can
+     * never be satisfied by anyone, and is therefore not a usable way to authorise the route. Such scope
+     * sets are silently ignored before comparing against the expected scopes, so that this assertion remains
+     * valid regardless of whether that scope happens to exist in the version of Moodle running the test.
+     * This means a caller can never know, nor needs to know, whether a given scope set is present in a
+     * route's declaration purely because it does not yet (or no longer) exist.
+     *
+     * @param string[][] $expectedscopesets For example: [['core_user:user:read', 'core_user:user:write']]
+     * @param callable|array|string $callable The route method to check, for example [my_api::class, 'method']
+     */
+    protected function assert_route_required_scopes(
+        array $expectedscopesets,
+        callable|array|string $callable,
+    ): void {
+        $scopesets = array_values(array_filter(
+            util::get_all_required_scopes_for_method($callable),
+            fn (scopeset $scopeset) => !$this->scopeset_contains_unknown_scope($scopeset),
+        ));
+
+        $this->assertCount(
+            count($expectedscopesets),
+            $scopesets,
+            'The number of alternative, satisfiable scope sets required by the route does not match the ' .
+                'expected count.',
+        );
+
+        foreach (array_values($expectedscopesets) as $index => $expectedidentifiers) {
+            $identifiers = array_map(
+                fn ($scope) => $scope->get_identifier(),
+                $scopesets[$index]->requiredscopes,
+            );
+            $this->assertSame(
+                $expectedidentifiers,
+                $identifiers,
+                "Scope set #{$index} did not match the expected required scopes.",
+            );
+        }
+    }
+
+    /**
+     * Assert that the specified route/method is authorized when the given scopes are granted.
+     *
+     * Unlike {@see self::assert_route_required_scopes()}, which asserts the exact identifiers a route
+     * declares as required, this asserts the runtime authorization behaviour: whether the granted scopes
+     * (which may include an ancestor of a required scope, satisfying it via the scope hierarchy) are enough
+     * to satisfy at least one of the route's alternative (OR) scope sets.
+     *
+     * @param string[] $grantedscopes The scopes to test against, for example: ['core_user:user:read']
+     * @param callable|array|string $callable The route method to check, for example [my_api::class, 'method']
+     */
+    protected function assert_route_authorized_with_scopes(
+        array $grantedscopes,
+        callable|array|string $callable,
+    ): void {
+        $scopesets = util::get_all_required_scopes_for_method($callable);
+
+        $satisfied = false;
+        foreach ($scopesets as $scopeset) {
+            if ($scopeset->is_satisfied_by($grantedscopes)) {
+                $satisfied = true;
+                break;
+            }
+        }
+
+        $this->assertTrue(
+            $satisfied,
+            'The route was not authorized by the granted scopes.',
+        );
+    }
+
+    /**
+     * Assert that the specified route/method is NOT authorized when the given scopes are granted.
+     *
+     * @param string[] $grantedscopes The scopes to test against, for example: ['core_user:user:read']
+     * @param callable|array|string $callable The route method to check, for example [my_api::class, 'method']
+     */
+    protected function assert_route_not_authorized_with_scopes(
+        array $grantedscopes,
+        callable|array|string $callable,
+    ): void {
+        $scopesets = util::get_all_required_scopes_for_method($callable);
+
+        foreach ($scopesets as $scopeset) {
+            $this->assertFalse(
+                $scopeset->is_satisfied_by($grantedscopes),
+                'The route was unexpectedly authorized by the granted scopes.',
+            );
+        }
+    }
+
+    /**
+     * Determine whether a scope set contains a scope which can never be resolved to an identifier.
+     *
+     * Such a scope set can never be satisfied by anyone (it is a permanent fail-safe placeholder, put in
+     * place of a scope reference which could not be resolved), and is therefore not a usable way to
+     * authorise a route.
+     *
+     * @param scopeset $scopeset
+     * @return bool
+     */
+    private function scopeset_contains_unknown_scope(scopeset $scopeset): bool {
+        foreach ($scopeset->requiredscopes as $scope) {
+            if ($scope instanceof unknown_scope) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

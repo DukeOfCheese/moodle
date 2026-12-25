@@ -16,6 +16,10 @@
 
 namespace mod_quiz;
 
+use mod_quiz\task\queue_all_quiz_open_notification_tasks;
+use mod_quiz\task\queue_quiz_open_notification_tasks_for_users;
+use mod_quiz\task\send_quiz_open_soon_notification_to_user;
+
 /**
  * Test class for the quiz notification helper.
  *
@@ -23,29 +27,37 @@ namespace mod_quiz;
  * @category   test
  * @copyright  2024 David Woloszyn <david.woloszyn@moodle.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers \mod_quiz\notification_helper
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\mod_quiz\notification_helper::class)]
 final class notification_helper_test extends \advanced_testcase {
     /**
      * Run all the tasks related to the notifications.
      */
     protected function run_notification_helper_tasks(): void {
-        $task = \core\task\manager::get_scheduled_task(\mod_quiz\task\queue_all_quiz_open_notification_tasks::class);
+        $task = \core\task\manager::get_scheduled_task(queue_all_quiz_open_notification_tasks::class);
         $task->execute();
         $clock = \core\di::get(\core\clock::class);
 
-        $adhoctask = \core\task\manager::get_next_adhoc_task($clock->time());
+        $adhoctask = \core\task\manager::get_next_adhoc_task(
+            $clock->time(),
+            true,
+            queue_quiz_open_notification_tasks_for_users::class
+        );
         if ($adhoctask) {
-            $this->assertInstanceOf(\mod_quiz\task\queue_quiz_open_notification_tasks_for_users::class, $adhoctask);
             $adhoctask->execute();
             \core\task\manager::adhoc_task_complete($adhoctask);
+            \core\task\manager::reset_state();
         }
 
-        $adhoctask = \core\task\manager::get_next_adhoc_task($clock->time());
+        $adhoctask = \core\task\manager::get_next_adhoc_task(
+            $clock->time(),
+            true,
+            send_quiz_open_soon_notification_to_user::class
+        );
         if ($adhoctask) {
-            $this->assertInstanceOf(\mod_quiz\task\send_quiz_open_soon_notification_to_user::class, $adhoctask);
             $adhoctask->execute();
             \core\task\manager::adhoc_task_complete($adhoctask);
+            \core\task\manager::reset_state();
         }
     }
 
@@ -188,6 +200,123 @@ final class notification_helper_test extends \advanced_testcase {
     }
 
     /**
+     * Test that get_users_within_quiz() correctly resolves each user's effective due date,
+     * including from user and group overrides.
+     */
+    public function test_get_users_within_quiz_sets_duedate(): void {
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $helper = \core\di::get(notification_helper::class);
+        $clock = $this->mock_clock_with_frozen();
+
+        // Create a course and enrol some users.
+        $course = $generator->create_course();
+        $user1 = $generator->create_user();
+        $user2 = $generator->create_user();
+        $user4 = $generator->create_user();
+        $generator->enrol_user($user1->id, $course->id, 'student');
+        $generator->enrol_user($user2->id, $course->id, 'student');
+        $generator->enrol_user($user4->id, $course->id, 'student');
+
+        /** @var \mod_quiz_generator $quizgenerator */
+        $quizgenerator = $generator->get_plugin_generator('mod_quiz');
+
+        // Create a quiz with an open date < 48 hours, and a due date.
+        $timeopen = $clock->time() + DAYSECS;
+        $duedate = $timeopen + WEEKSECS;
+        $quiz = $quizgenerator->create_instance([
+            'course' => $course->id,
+            'timeopen' => $timeopen,
+            'duedate' => $duedate,
+        ]);
+
+        // User1 will have a user specific override, giving them a different due date.
+        $userduedate = $duedate + HOURSECS;
+        $quizgenerator->create_override([
+            'quiz' => $quiz->id,
+            'userid' => $user1->id,
+            'duedate' => $userduedate,
+        ]);
+
+        // User2 will have a group override, giving them a different due date.
+        $groupduedate = $duedate + (HOURSECS * 2);
+        $group = $generator->create_group(['courseid' => $course->id]);
+        $generator->create_group_member(['groupid' => $group->id, 'userid' => $user2->id]);
+        $quizgenerator->create_override([
+            'quiz' => $quiz->id,
+            'groupid' => $group->id,
+            'duedate' => $groupduedate,
+        ]);
+
+        $users = $helper::get_users_within_quiz($quiz->id);
+
+        // User1 has the 'user' override due date.
+        $this->assertEquals($userduedate, $users[$user1->id]->duedate);
+
+        // User2 has the 'group' override due date.
+        $this->assertEquals($groupduedate, $users[$user2->id]->duedate);
+
+        // User4 has no override, so gets the quiz's base due date.
+        $this->assertEquals($duedate, $users[$user4->id]->duedate);
+    }
+
+    /**
+     * Test users failing a grade condition are excluded from open-soon notifications.
+     */
+    public function test_get_users_within_quiz_with_grade_restriction(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $clock = $this->mock_clock_with_frozen();
+
+        $course = $generator->create_course();
+        $user1 = $generator->create_user(); // Scores 90% — should NOT receive notification.
+        $user2 = $generator->create_user(); // Scores 50% — SHOULD receive notification.
+        $generator->enrol_user($user1->id, $course->id, 'student');
+        $generator->enrol_user($user2->id, $course->id, 'student');
+
+        $quizgenerator = $generator->get_plugin_generator('mod_quiz');
+
+        // Create a graded quiz and assign scores: user1 passes (>=60%), user2 fails (<60%).
+        $quiz = $quizgenerator->create_instance(['course' => $course->id, 'grade' => 100]);
+        grade_update('mod/quiz', $course->id, 'mod', 'quiz', $quiz->id, 0, ['userid' => $user1->id, 'rawgrade' => 90]);
+        grade_update('mod/quiz', $course->id, 'mod', 'quiz', $quiz->id, 0, ['userid' => $user2->id, 'rawgrade' => 50]);
+        $gradeitem = \grade_item::fetch(
+            [
+                'itemtype' => 'mod',
+                'itemmodule' => 'quiz',
+                'iteminstance' => $quiz->id,
+                'courseid' => $course->id,
+                'itemnumber' => 0,
+            ]
+        );
+
+        // Create a remedial quiz opening within 48 hours, restricted to students who scored <60%.
+        $remedialquiz = $quizgenerator->create_instance(['course' => $course->id, 'timeopen' => $clock->time() + DAYSECS]);
+        $cm = get_coursemodule_from_instance('quiz', $remedialquiz->id, $course->id);
+        $DB->set_field('course_modules', 'availability', json_encode([
+            'op' => '&',
+            'showc' => [true],
+            'c' => [
+                [
+                    'type' => 'grade',
+                    'id' => (int) $gradeitem->id,
+                    'max' => 60.0,
+                ],
+            ],
+        ]), ['id' => $cm->id]);
+
+        rebuild_course_cache($course->id, true);
+
+        $users = notification_helper::get_users_within_quiz($remedialquiz->id);
+
+        // Only user2 should be returned because user1 does not meet the grade condition.
+        $this->assertCount(1, $users);
+        $this->assertArrayHasKey($user2->id, $users);
+    }
+
+    /**
      * Test sending the quiz open soon notification to a user.
      */
     public function test_send_notification_to_user(): void {
@@ -214,23 +343,16 @@ final class notification_helper_test extends \advanced_testcase {
         ]);
         $clock->bump(5);
 
-        // Get the users within the date range.
-        $quizzes = $helper::get_quizzes_within_date_range();
-        foreach ($quizzes as $q) {
-            $users = $helper::get_users_within_quiz($q->id);
-        }
-        $quizzes->close();
-
         // Run the tasks.
         $this->run_notification_helper_tasks();
 
         // Get the notifications that should have been created during the adhoc task.
-        $this->assertCount(1, $sink->get_messages());
+        $messages = $sink->get_messages_by_component('mod_quiz');
+        $this->assertCount(1, $messages);
 
         // Check the subject matches.
-        $messages = $sink->get_messages_by_component('mod_quiz');
         $message = reset($messages);
-        $stringparams = ['timeopen' => userdate($users[$user1->id]->timeopen), 'quizname' => $quiz->name];
+        $stringparams = ['timeopen' => userdate($timeopen), 'quizname' => $quiz->name];
         $expectedsubject = get_string('quizopendatesoonsubject', 'mod_quiz', $stringparams);
         $this->assertEquals($expectedsubject, $message->subject);
 
@@ -307,6 +429,51 @@ final class notification_helper_test extends \advanced_testcase {
     }
 
     /**
+     * Test that the 'opening soon' notification email shows the user's effective due date,
+     * including when it comes from a user override, instead of always showing "N/A".
+     */
+    public function test_send_notification_to_user_includes_effective_duedate(): void {
+        $this->resetAfterTest();
+
+        $generator = $this->getDataGenerator();
+        $clock = $this->mock_clock_with_frozen();
+        $sink = $this->redirectMessages();
+
+        $course = $generator->create_course();
+        $student = $generator->create_user();
+        $generator->enrol_user($student->id, $course->id, 'student');
+
+        /** @var \mod_quiz_generator $quizgenerator */
+        $quizgenerator = $generator->get_plugin_generator('mod_quiz');
+
+        $timeopen = $clock->time() + DAYSECS;
+        $duedate = $timeopen + WEEKSECS;
+        $quiz = $quizgenerator->create_instance([
+            'course' => $course->id,
+            'timeopen' => $timeopen,
+            'duedate' => $duedate,
+        ]);
+
+        // Give this student a due date override, which should take precedence.
+        $userduedate = $duedate + HOURSECS;
+        $quizgenerator->create_override([
+            'quiz' => $quiz->id,
+            'userid' => $student->id,
+            'duedate' => $userduedate,
+        ]);
+
+        $clock->bump(5);
+        $this->run_notification_helper_tasks();
+
+        $messages = $sink->get_messages_by_component('mod_quiz');
+        $this->assertCount(1, $messages);
+        $message = reset($messages);
+
+        $this->assertStringContainsString(userdate($userduedate), $message->fullmessagehtml);
+        $this->assertStringNotContainsString('Due: ' . get_string('statusna'), $message->fullmessagehtml);
+    }
+
+    /**
      * Test content filtering in the quiz open soon notification.
      */
     public function test_send_notification_to_user_filter_content(): void {
@@ -354,6 +521,7 @@ final class notification_helper_test extends \advanced_testcase {
             'firstname' => $student->firstname,
             'coursename' => 'A&B (en)',
             'timeclose' => !empty($quiz->timeclose) ? userdate($quiz->timeclose) : get_string('statusna'),
+            'duedate' => !empty($quiz->duedate) ? userdate($quiz->duedate) : get_string('statusna'),
             'url' => new \moodle_url('/mod/quiz/view.php', ['id' => $quiz->cmid])
         ]);
         $expectedfullmessage = get_string('quizopendatesoonhtml', 'mod_quiz', $fullmessagestringparams);

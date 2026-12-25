@@ -41,6 +41,7 @@ class mod_assign_testable_assign extends assign {
     }
 
     public function testable_apply_grade_to_user($formdata, $userid, $attemptnumber) {
+        parent::set_is_marking(property_exists($formdata, 'mark'));
         return parent::apply_grade_to_user($formdata, $userid, $attemptnumber);
     }
 
@@ -75,7 +76,7 @@ class mod_assign_testable_assign extends assign {
         $data = array();
         $data['id'] = $this->get_course_module()->id;
         $data['selectedusers'] = $selectedusers;
-        $data['allocatedmarker'] = $markerid;
+        $data['allocatedmarker[1]'] = $markerid;
         $data['action'] = 'setbatchmarkingallocation';
         mod_assign_batch_set_allocatedmarker_form::mock_submit($data);
 

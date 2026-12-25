@@ -26,6 +26,8 @@
  */
 
 use core_question\local\bank\question_bank_helper;
+use mod_quiz\local\override_manager;
+use mod_quiz\local\quiz_overrides_cache_manager;
 use qbank_managecategories\helper;
 
 defined('MOODLE_INTERNAL') || die();
@@ -38,7 +40,6 @@ use mod_quiz\question\display_options;
 use mod_quiz\question\qubaids_for_quiz;
 use mod_quiz\question\qubaids_for_users_attempts;
 use core_question\statistics\questions\all_calculated_for_qubaid_condition;
-use mod_quiz\local\override_cache;
 use mod_quiz\quiz_attempt;
 use mod_quiz\quiz_settings;
 
@@ -82,6 +83,7 @@ define('QUIZ_NAVMETHOD_SEQ',  'sequential');
  */
 define('QUIZ_EVENT_TYPE_OPEN', 'open');
 define('QUIZ_EVENT_TYPE_CLOSE', 'close');
+define('QUIZ_EVENT_TYPE_DUE', 'due');
 
 require_once(__DIR__ . '/deprecatedlib.php');
 
@@ -140,6 +142,9 @@ function quiz_update_instance($quiz, $mform) {
 
     // Get the current value, so we can see what changed.
     $oldquiz = $DB->get_record('quiz', ['id' => $quiz->instance]);
+
+    // If an older plugin omits duedate from an update, preserve the quiz's existing due date stored in the database.
+    $quiz->duedate ??= $oldquiz->duedate;
 
     // We need two values from the existing DB record that are not in the form,
     // in some of the function calls below.
@@ -243,6 +248,7 @@ function quiz_update_effective_access($quiz, $userid) {
     if (!$override) {
         $override = new stdClass();
         $override->timeopen = null;
+        $override->duedate = null;
         $override->timeclose = null;
         $override->timelimit = null;
         $override->attempts = null;
@@ -263,6 +269,7 @@ function quiz_update_effective_access($quiz, $userid) {
         // Combine the overrides.
         $opens = [];
         $closes = [];
+        $duedates = [];
         $limits = [];
         $attempts = [];
         $passwords = [];
@@ -270,6 +277,9 @@ function quiz_update_effective_access($quiz, $userid) {
         foreach ($records as $gpoverride) {
             if (isset($gpoverride->timeopen)) {
                 $opens[] = $gpoverride->timeopen;
+            }
+            if (isset($gpoverride->duedate)) {
+                $duedates[] = $gpoverride->duedate;
             }
             if (isset($gpoverride->timeclose)) {
                 $closes[] = $gpoverride->timeclose;
@@ -293,6 +303,13 @@ function quiz_update_effective_access($quiz, $userid) {
                 $override->timeclose = 0;
             } else {
                 $override->timeclose = max($closes);
+            }
+        }
+        if (is_null($override->duedate) && count($duedates)) {
+            if (in_array(0, $duedates)) {
+                $override->duedate = 0;
+            } else {
+                $override->duedate = max($duedates);
             }
         }
         if (is_null($override->timelimit) && count($limits)) {
@@ -319,7 +336,7 @@ function quiz_update_effective_access($quiz, $userid) {
     }
 
     // Merge with quiz defaults.
-    $keys = ['timeopen', 'timeclose', 'timelimit', 'attempts', 'password', 'extrapasswords'];
+    $keys = ['timeopen', 'timeclose', 'duedate', 'timelimit', 'attempts', 'password', 'extrapasswords'];
     foreach ($keys as $key) {
         if (isset($override->{$key})) {
             $quiz->{$key} = $override->{$key};
@@ -1115,6 +1132,9 @@ function mod_quiz_inplace_editable(string $itemtype, int $itemid, string $newval
         \core_external\external_api::validate_context($context);
         require_capability('mod/quiz:manage', $context);
 
+        // Validate capability to customise question numbers.
+        require_capability('mod/quiz:customisequestionnumbers', $context);
+
         // Update the value - truncating the size of the DB column.
         $structure = $quizobj->get_structure();
         $structure->update_slot_display_number($itemid, core_text::substr($newvalue, 0, 16));
@@ -1216,9 +1236,13 @@ function quiz_update_events($quiz, $override = null) {
         $timeopen  = isset($current->timeopen)?  $current->timeopen : $quiz->timeopen;
         $timeclose = isset($current->timeclose)? $current->timeclose : $quiz->timeclose;
 
-        // Only add open/close events for an override if they differ from the quiz default.
+        // When creating a quiz, older plugins may omit duedate; use the database default of 0 (no due date).
+        $duedate = $current->duedate ?? $quiz->duedate ?? 0;
+
+        // Only add open/close/duedate events for an override if they differ from the quiz default.
         $addopen  = empty($current->id) || !empty($current->timeopen);
         $addclose = empty($current->id) || !empty($current->timeclose);
+        $addduedate = empty($current->id) || !empty($current->duedate);
 
         if (!empty($quiz->coursemodule)) {
             $cmid = $quiz->coursemodule;
@@ -1273,7 +1297,7 @@ function quiz_update_events($quiz, $override = null) {
             $eventname = $quiz->name;
         }
 
-        if ($addopen or $addclose) {
+        if ($addopen || $addclose || $addduedate) {
             // Separate start and end events.
             $event->timeduration  = 0;
             if ($timeopen && $addopen) {
@@ -1305,6 +1329,26 @@ function quiz_update_events($quiz, $override = null) {
                 }
                 calendar_event::create($event, false);
             }
+
+            if ($duedate && $addduedate) {
+                if ($oldevent = array_shift($oldevents)) {
+                    $event->id = $oldevent->id;
+                } else {
+                    unset($event->id);
+                }
+                $event->type      = CALENDAR_EVENT_TYPE_ACTION;
+                $event->name      = get_string('quizeventduedate', 'quiz', $eventname);
+                $event->timestart = $duedate;
+                $event->timesort  = $duedate;
+                $event->eventtype = QUIZ_EVENT_TYPE_DUE;
+                if ($groupid && $grouppriorities !== null) {
+                    $duepriorities = $grouppriorities['duedate'];
+                    if (isset($duepriorities[$duedate])) {
+                        $event->priority = $duepriorities[$duedate];
+                    }
+                }
+                calendar_event::create($event, false);
+            }
         }
     }
 
@@ -1316,10 +1360,10 @@ function quiz_update_events($quiz, $override = null) {
 }
 
 /**
- * Calculates the priorities of timeopen and timeclose values for group overrides for a quiz.
+ * Calculates the priorities of timeopen, timeclose and due date values for group overrides for a quiz.
  *
  * @param int $quizid The quiz ID.
- * @return array|null Array of group override priorities for open and close times. Null if there are no group overrides.
+ * @return ?array List of group override priorities for timeopen, timeclose and duedate times. Null if there are no group overrides.
  */
 function quiz_get_group_override_priorities($quizid) {
     global $DB;
@@ -1327,19 +1371,23 @@ function quiz_get_group_override_priorities($quizid) {
     // Fetch group overrides.
     $where = 'quiz = :quiz AND groupid IS NOT NULL';
     $params = ['quiz' => $quizid];
-    $overrides = $DB->get_records_select('quiz_overrides', $where, $params, '', 'id, timeopen, timeclose');
+    $overrides = $DB->get_records_select('quiz_overrides', $where, $params, '', 'id, timeopen, timeclose, duedate');
     if (!$overrides) {
         return null;
     }
 
     $grouptimeopen = [];
     $grouptimeclose = [];
+    $groupduedates = [];
     foreach ($overrides as $override) {
         if ($override->timeopen !== null && !in_array($override->timeopen, $grouptimeopen)) {
             $grouptimeopen[] = $override->timeopen;
         }
         if ($override->timeclose !== null && !in_array($override->timeclose, $grouptimeclose)) {
             $grouptimeclose[] = $override->timeclose;
+        }
+        if ($override->duedate !== null && !in_array($override->duedate, $groupduedates)) {
+            $groupduedates[] = $override->duedate;
         }
     }
 
@@ -1361,9 +1409,19 @@ function quiz_get_group_override_priorities($quizid) {
         $closegrouppriorities[$timeclose] = $closepriority++;
     }
 
+    // Sort due date times in descending manner. The later duedate gets higher priority.
+    rsort($groupduedates);
+    // Set priorities.
+    $duedategrouppriorities = [];
+    $duedatepriority = 1;
+    foreach ($groupduedates as $duedate) {
+        $duedategrouppriorities[$duedate] = $duedatepriority++;
+    }
+
     return [
         'open' => $opengrouppriorities,
-        'close' => $closegrouppriorities
+        'close' => $closegrouppriorities,
+        'duedate' => $duedategrouppriorities,
     ];
 }
 
@@ -1499,31 +1557,39 @@ function quiz_reset_userdata($data) {
             'error' => false];
     }
 
-    $purgeoverrides = false;
+    $overrides = [];
 
     // Remove user overrides.
     if (!empty($data->reset_quiz_user_overrides)) {
-        $DB->delete_records_select('quiz_overrides',
-                'quiz IN (SELECT id FROM {quiz} WHERE course = ?) AND userid IS NOT NULL', [$data->courseid]);
+        $select = 'quiz IN (SELECT id FROM {quiz} WHERE course = ?) AND userid IS NOT NULL';
+        $params = [$data->courseid];
+
+        $overrides = array_merge($overrides, $DB->get_records_select('quiz_overrides', $select, $params));
+        $DB->delete_records_select('quiz_overrides', $select, $params);
         $status[] = [
             'component' => $componentstr,
             'item' => get_string('useroverrides', 'quiz'),
             'error' => false];
-        $purgeoverrides = true;
     }
     // Remove group overrides.
     if (!empty($data->reset_quiz_group_overrides)) {
-        $DB->delete_records_select('quiz_overrides',
-                'quiz IN (SELECT id FROM {quiz} WHERE course = ?) AND groupid IS NOT NULL', [$data->courseid]);
+        $select = 'quiz IN (SELECT id FROM {quiz} WHERE course = ?) AND groupid IS NOT NULL';
+        $params = [$data->courseid];
+
+        $overrides = array_merge($overrides, $DB->get_records_select('quiz_overrides', $select, $params));
+        $DB->delete_records_select('quiz_overrides', $select, $params);
         $status[] = [
             'component' => $componentstr,
             'item' => get_string('groupoverrides', 'quiz'),
             'error' => false];
-        $purgeoverrides = true;
     }
 
     // Updating dates - shift may be negative too.
     if ($data->timeshift) {
+        $select = 'quiz IN (SELECT id FROM {quiz} WHERE course = ?)';
+        $params = [$data->courseid];
+
+        $overrides = array_merge($overrides, $DB->get_records_select('quiz_overrides', $select, $params));
         $DB->execute("UPDATE {quiz_overrides}
                          SET timeopen = timeopen + ?
                        WHERE quiz IN (SELECT id FROM {quiz} WHERE course = ?)
@@ -1532,13 +1598,19 @@ function quiz_reset_userdata($data) {
                          SET timeclose = timeclose + ?
                        WHERE quiz IN (SELECT id FROM {quiz} WHERE course = ?)
                          AND timeclose <> 0", [$data->timeshift, $data->courseid]);
-
-        $purgeoverrides = true;
+        $DB->execute("UPDATE {quiz_overrides}
+                         SET duedate = duedate + ?
+                       WHERE quiz IN (SELECT id FROM {quiz} WHERE course = ?)
+                         AND duedate <> 0", [$data->timeshift, $data->courseid]);
 
         // Any changes to the list of dates that needs to be rolled should be same during course restore and course reset.
         // See MDL-9367.
-        shift_course_mod_dates('quiz', ['timeopen', 'timeclose'],
-                $data->timeshift, $data->courseid);
+        shift_course_mod_dates(
+            'quiz',
+            ['timeopen', 'timeclose', 'duedate'],
+            $data->timeshift,
+            $data->courseid
+        );
 
         $status[] = [
             'component' => $componentstr,
@@ -1546,8 +1618,8 @@ function quiz_reset_userdata($data) {
             'error' => false];
     }
 
-    if ($purgeoverrides) {
-        \cache_helper::purge_by_event(\mod_quiz\local\override_cache::INVALIDATION_USERDATARESET);
+    if (!empty($overrides)) {
+        quiz_overrides_cache_manager::purge_for_overrides($overrides);
     }
 
     return $status;
@@ -1839,15 +1911,29 @@ function quiz_extend_settings_navigation(settings_navigation $settings, navigati
 
         $url = new moodle_url('/mod/quiz/report.php',
                 ['id' => $settings->get_page()->cm->id, 'mode' => reset($reportlist)]);
-        $reportnode = $quiznode->add_node(navigation_node::create(get_string('results', 'quiz'), $url,
+        $reportnode = $quiznode->add_node(
+            navigation_node::create(
+                get_string('results', 'quiz'),
+                $url,
                 navigation_node::TYPE_SETTING,
-                null, 'quiz_report', new pix_icon('i/report', '')));
+                null,
+                'quiz_report',
+                new pix_icon('i/report', '')
+            )
+        );
 
         foreach ($reportlist as $report) {
             $url = new moodle_url('/mod/quiz/report.php', ['id' => $settings->get_page()->cm->id, 'mode' => $report]);
-            $reportnode->add_node(navigation_node::create(get_string($report, 'quiz_'.$report), $url,
+            $reportnode->add_node(
+                navigation_node::create(
+                    get_string($report, 'quiz_' . $report),
+                    $url,
                     navigation_node::TYPE_SETTING,
-                    null, 'quiz_report_' . $report, new pix_icon('i/item', '')));
+                    null,
+                    'quiz_report_' . $report,
+                    new pix_icon('i/item', '')
+                )
+            );
         }
     }
 }
@@ -2165,7 +2251,7 @@ function quiz_get_coursemodule_info($coursemodule) {
 
     $dbparams = ['id' => $coursemodule->instance];
     $fields = 'id, name, intro, introformat, completionattemptsexhausted, completionminattempts,
-        timeopen, timeclose';
+        timeopen, timeclose, duedate';
     if (!$quiz = $DB->get_record('quiz', $dbparams, $fields)) {
         return false;
     }
@@ -2199,6 +2285,9 @@ function quiz_get_coursemodule_info($coursemodule) {
     if ($quiz->timeclose) {
         $result->customdata['timeclose'] = $quiz->timeclose;
     }
+    if ($quiz->duedate) {
+        $result->customdata['duedate'] = $quiz->duedate;
+    }
 
     return $result;
 }
@@ -2212,50 +2301,8 @@ function quiz_get_coursemodule_info($coursemodule) {
  */
 function mod_quiz_cm_info_dynamic(cm_info $cm) {
     global $USER;
-
-    $cache = new override_cache($cm->instance);
-    $override = $cache->get_cached_user_override($USER->id);
-
-    if (!$override) {
-        $override = (object) [
-            'timeopen' => null,
-            'timeclose' => null,
-        ];
-    }
-
-    // No need to look for group overrides if there are user overrides for both timeopen and timeclose.
-    if (is_null($override->timeopen) || is_null($override->timeclose)) {
-        $opens = [];
-        $closes = [];
-        $groupings = groups_get_user_groups($cm->course, $USER->id);
-        foreach ($groupings[0] as $groupid) {
-            $groupoverride = $cache->get_cached_group_override($groupid);
-            if (isset($groupoverride->timeopen)) {
-                $opens[] = $groupoverride->timeopen;
-            }
-            if (isset($groupoverride->timeclose)) {
-                $closes[] = $groupoverride->timeclose;
-            }
-        }
-        // If there is a user override for a setting, ignore the group override.
-        if (is_null($override->timeopen) && count($opens)) {
-            $override->timeopen = min($opens);
-        }
-        if (is_null($override->timeclose) && count($closes)) {
-            if (in_array(0, $closes)) {
-                $override->timeclose = 0;
-            } else {
-                $override->timeclose = max($closes);
-            }
-        }
-    }
-
-    // Populate some other values that can be used in calendar or on dashboard.
-    if (!is_null($override->timeopen)) {
-        $cm->override_customdata('timeopen', $override->timeopen);
-    }
-    if (!is_null($override->timeclose)) {
-        $cm->override_customdata('timeclose', $override->timeclose);
+    foreach (override_manager::get_effective_times($cm->instance, $USER->id) as $key => $value) {
+        $cm->override_customdata($key, $value);
     }
 }
 
@@ -2329,20 +2376,39 @@ function mod_quiz_core_calendar_get_valid_event_timestart_range(\calendar_event 
     $mindate = null;
     $maxdate = null;
 
-    if ($event->eventtype == QUIZ_EVENT_TYPE_OPEN) {
-        if (!empty($quiz->timeclose)) {
-            $maxdate = [
-                $quiz->timeclose,
-                get_string('openafterclose', 'quiz')
-            ];
-        }
-    } else if ($event->eventtype == QUIZ_EVENT_TYPE_CLOSE) {
-        if (!empty($quiz->timeopen)) {
-            $mindate = [
-                $quiz->timeopen,
-                get_string('closebeforeopen', 'quiz')
-            ];
-        }
+    switch ($event->eventtype) {
+        case QUIZ_EVENT_TYPE_OPEN:
+            if (!empty($quiz->timeclose)) {
+                $maxdate = [
+                    $quiz->timeclose,
+                    get_string('openafterclose', 'quiz'),
+                ];
+            }
+            break;
+
+        case QUIZ_EVENT_TYPE_CLOSE:
+            if (!empty($quiz->timeopen)) {
+                $mindate = [
+                    $quiz->timeopen,
+                    get_string('closebeforeopen', 'quiz'),
+                ];
+            }
+            break;
+
+        case QUIZ_EVENT_TYPE_DUE:
+            if (!empty($quiz->timeopen)) {
+                $mindate = [
+                    $quiz->timeopen,
+                    get_string('duedatebeforeopen', 'quiz'),
+                ];
+            }
+            if (!empty($quiz->timeclose)) {
+                $maxdate = [
+                    $quiz->timeclose,
+                    get_string('duedateafterclose', 'quiz'),
+                ];
+            }
+            break;
     }
 
     return [$mindate, $maxdate];
@@ -2352,7 +2418,7 @@ function mod_quiz_core_calendar_get_valid_event_timestart_range(\calendar_event 
  * This function will update the quiz module according to the
  * event that has been modified.
  *
- * It will set the timeopen or timeclose value of the quiz instance
+ * It will set the timeopen, timeclose or due date value of the quiz instance
  * according to the type of event provided.
  *
  * @throws \moodle_exception
@@ -2363,7 +2429,7 @@ function mod_quiz_core_calendar_event_timestart_updated(\calendar_event $event, 
     global $CFG, $DB;
     require_once($CFG->dirroot . '/mod/quiz/locallib.php');
 
-    if (!in_array($event->eventtype, [QUIZ_EVENT_TYPE_OPEN, QUIZ_EVENT_TYPE_CLOSE])) {
+    if (!in_array($event->eventtype, [QUIZ_EVENT_TYPE_OPEN, QUIZ_EVENT_TYPE_CLOSE, QUIZ_EVENT_TYPE_DUE])) {
         // This isn't an event that we care about so we can ignore it.
         return;
     }
@@ -2400,23 +2466,34 @@ function mod_quiz_core_calendar_event_timestart_updated(\calendar_event $event, 
         return;
     }
 
-    if ($event->eventtype == QUIZ_EVENT_TYPE_OPEN) {
-        // If the event is for the quiz activity opening then we should
-        // set the start time of the quiz activity to be the new start
-        // time of the event.
-        if ($quiz->timeopen != $event->timestart) {
-            $quiz->timeopen = $event->timestart;
-            $modified = true;
-        }
-    } else if ($event->eventtype == QUIZ_EVENT_TYPE_CLOSE) {
-        // If the event is for the quiz activity closing then we should
-        // set the end time of the quiz activity to be the new start
-        // time of the event.
-        if ($quiz->timeclose != $event->timestart) {
-            $quiz->timeclose = $event->timestart;
-            $modified = true;
-            $closedatechanged = true;
-        }
+    switch ($event->eventtype) {
+        case QUIZ_EVENT_TYPE_OPEN:
+            // If the event is for the quiz activity opening,
+            // set the start time of the quiz to the new event time.
+            if ($quiz->timeopen != $event->timestart) {
+                $quiz->timeopen = $event->timestart;
+                $modified = true;
+            }
+            break;
+
+        case QUIZ_EVENT_TYPE_CLOSE:
+            // If the event is for the quiz activity closing,
+            // set the end time of the quiz to the new event time.
+            if ($quiz->timeclose != $event->timestart) {
+                $quiz->timeclose = $event->timestart;
+                $modified = true;
+                $closedatechanged = true;
+            }
+            break;
+
+        case QUIZ_EVENT_TYPE_DUE:
+            // If the event is for the quiz due date,
+            // set the due date of the quiz to the new event time.
+            if ($quiz->duedate != $event->timestart) {
+                $quiz->duedate = $event->timestart;
+                $modified = true;
+            }
+            break;
     }
 
     if ($modified) {
@@ -2476,6 +2553,11 @@ function mod_quiz_output_fragment_quiz_question_bank($args): string {
         require_capability('moodle/question:usemine', $contexts->lowest());
     }
 
+    if (!plugin_supports('mod', $cm->modname, FEATURE_PUBLISHES_QUESTIONS) && $cm->id != $extraparams['quizcmid']) {
+        // We can't display the private questions from another module.
+        throw new moodle_exception('invalidcoursemodule');
+    }
+
     // Custom View.
     $questionbank = new $viewclass($contexts, $thispageurl, $course, $cm, $pagevars, $extraparams);
 
@@ -2490,8 +2572,15 @@ function mod_quiz_output_fragment_quiz_question_bank($args): string {
  * @param array $args provided by the AJAX request.
  * @return string html to render to the modal.
  */
+#[\core\attribute\deprecated(
+    replacement: 'core_question\route\api\bank::switcher',
+    since: '5.2',
+    reason: 'Replaced with a non-quiz-specific API endpoint',
+    mdl: 'MDL-87264',
+)]
 function mod_quiz_output_fragment_switch_question_bank($args): string {
     global $USER, $COURSE, $OUTPUT;
+    \core\deprecation::emit_deprecation(__FUNCTION__);
 
     $quizcmid = clean_param($args['quizcmid'], PARAM_INT);
 
@@ -2548,6 +2637,14 @@ function mod_quiz_output_fragment_add_random_question_form($args) {
     [$contexts, $thispageurl, $cm, $pagevars, $extraparams] =
             build_required_parameters_for_custom_view($params, $extraparams);
 
+    // Without a filter, the view builds one from 'cat', so pin it to the bank's default category.
+    // A filter category outside the bank that the user cannot use falls back to it as well.
+    $defaultcategory = question_get_default_category($contexts->lowest()->id, true);
+    $pagevars['cat'] = "{$defaultcategory->id},{$defaultcategory->contextid}";
+    if (!mod_quiz_filter_categories_allowed($contexts, $pagevars['filter'] ?? [], 'moodle/question:useall')) {
+        $pagevars['filter']['category']['values'] = [$defaultcategory->id];
+    }
+
     // Additional param to differentiate with other question bank view.
     $extraparams['view'] = mod_quiz\question\bank\random_question_view::class;
 
@@ -2567,6 +2664,13 @@ function mod_quiz_output_fragment_add_random_question_form($args) {
 
     // Parent category select.
     $usablecontexts = $contexts->having_cap('moodle/question:useall');
+    if (
+        empty($usablecontexts)
+        || (!plugin_supports('mod', $cm->modname, FEATURE_PUBLISHES_QUESTIONS) && $cm->id != $extraparams['quizcmid'])
+    ) {
+        // The user doesn't have permission to use the questions, or they are private questions from another module.
+        throw new moodle_exception('invalidcoursemodule');
+    }
     $categoriesarray = helper::question_category_options($usablecontexts);
     $catoptions = [];
     foreach ($categoriesarray as $group => $opts) {
@@ -2611,6 +2715,9 @@ function mod_quiz_core_calendar_get_event_action_string(string $eventtype): stri
             break;
         case QUIZ_EVENT_TYPE_CLOSE:
             $identifier = 'quizeventcloses';
+            break;
+        case QUIZ_EVENT_TYPE_DUE:
+            $identifier = 'quizeventduedate';
             break;
         default:
             return get_string('requiresaction', 'calendar', $modulename);
@@ -2657,9 +2764,23 @@ function mod_quiz_output_fragment_question_data(array $args): string {
 
     // Build required parameters.
     $cmid = clean_param($args['cmid'], PARAM_INT);
+    $bankcm = get_coursemodule_from_id('', $cmid, 0, false, MUST_EXIST);
+    if (!question_module_uses_questions($bankcm->modname)) {
+        throw new \invalid_parameter_exception('Invalid question bank');
+    }
     $thispageurl = new \moodle_url('/mod/quiz/edit.php', ['cmid' => $cmid]);
-    $thiscontext = \context_module::instance($cmid);
+    $thiscontext = \context_module::instance($bankcm->id);
     $contexts = new \core_question\local\bank\question_edit_contexts($thiscontext);
+
+    // The bank being browsed and the quiz being edited are different modules. Edit rights
+    // are checked on the quiz, bank access is checked on the bank's contexts below.
+    $quizcm = get_coursemodule_from_id('quiz', clean_param($args['quizcmid'], PARAM_INT), 0, false, MUST_EXIST);
+    require_capability('mod/quiz:manage', \context_module::instance($quizcm->id));
+
+    if (!mod_quiz_filter_categories_allowed($contexts, $params['filter'] ?? [])) {
+        throw new \required_capability_exception($contexts->lowest(), 'moodle/question:viewall', 'nopermissions', '');
+    }
+
     $defaultcategory = question_get_default_category($contexts->lowest()->id, true);
     $params['cat'] = implode(',', [$defaultcategory->id, $defaultcategory->contextid]);
 
@@ -2667,10 +2788,13 @@ function mod_quiz_output_fragment_question_data(array $args): string {
     // The viewing bank mod id.
     [, $cm] = get_module_from_cmid(clean_param($args['cmid'], PARAM_INT));
     $params['tabname'] = 'questions';
-    $extraparams['quizcmid'] = clean_param($args['quizcmid'], PARAM_INT);
+    $extraparams['quizcmid'] = $quizcm->id;
 
     // Custom question bank View.
     $viewclass = clean_param($args['view'], PARAM_NOTAGS);
+    if (!class_exists($viewclass) || !is_a($viewclass, \core_question\local\bank\view::class, true)) {
+        throw new \invalid_parameter_exception('Invalid view class');
+    }
     $questionbank = new $viewclass($contexts, $thispageurl, $course, $cm, $params, $extraparams);
 
     // Question table.
@@ -2678,6 +2802,44 @@ function mod_quiz_output_fragment_question_data(array $args): string {
     ob_start();
     $questionbank->display_question_list();
     return ob_get_clean();
+}
+
+/**
+ * Check that every category in a question bank filter is in the browsed bank, or in a context where the user has $capability.
+ *
+ * @param \core_question\local\bank\question_edit_contexts $contexts contexts of the bank being browsed.
+ * @param array $filter the filter the question bank view will be given.
+ * @param string|null $capability capability that allows a category outside the bank, null to allow none.
+ * @return bool false if the filter names a disallowed category, or the user cannot browse the bank.
+ */
+function mod_quiz_filter_categories_allowed(
+    \core_question\local\bank\question_edit_contexts $contexts,
+    array $filter,
+    ?string $capability = null,
+): bool {
+    global $DB;
+
+    if (!$contexts->having_one_edit_tab_cap('questions')) {
+        return false;
+    }
+    $categoryids = clean_param_array($filter['category']['values'] ?? [], PARAM_INT);
+    if (!$categoryids) {
+        return true;
+    }
+    [$insql, $params] = $DB->get_in_or_equal($categoryids, SQL_PARAMS_NAMED);
+    $params['bankcontextid'] = $contexts->lowest()->id;
+    $outsidecontextids = $DB->get_fieldset_select(
+        'question_categories',
+        'DISTINCT contextid',
+        "id {$insql} AND contextid <> :bankcontextid",
+        $params,
+    );
+    foreach ($outsidecontextids as $contextid) {
+        if (!$capability || !has_capability($capability, \context::instance_by_id($contextid))) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /**

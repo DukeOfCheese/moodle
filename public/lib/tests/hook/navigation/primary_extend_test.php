@@ -19,17 +19,17 @@ namespace core\hook\navigation;
 /**
  * Test hook for primary navigation.
  *
- * @coversDefaultClass \core\hook\navigation\primary_extend
  *
  * @package   core
  * @author    Petr Skoda
  * @copyright 2023 Open LMS
  * @license   https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core\hook\navigation\primary_extend::class)]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\core\navigation\views\primary::class, 'initialise')]
 final class primary_extend_test extends \advanced_testcase {
     /**
      * Test stoppable_trait.
-     * @covers ::stop_propagation
      */
     public function test_stop_propagation(): void {
         global $PAGE;
@@ -49,7 +49,6 @@ final class primary_extend_test extends \advanced_testcase {
 
     /**
      * Test hook is triggered when initialising primary navigation menu.
-     * @covers \core\navigation\views\primary::initialise
      */
     public function test_trigggering(): void {
         global $PAGE;
@@ -77,11 +76,14 @@ final class primary_extend_test extends \advanced_testcase {
 
     /**
      * Verify that nothing except this hook modifies the primary menu.
-     * @covers \core\navigation\views\primary::initialise
      */
     public function test_unsupported_hacks(): void {
         global $PAGE;
         $this->resetAfterTest();
+        set_config('enablemyhome', 0);
+        set_config('enabledashboard', 1);
+
+        set_config('enablemycourses', 1);
 
         $PAGE = new \moodle_page();
         $PAGE->set_url('/');
@@ -93,23 +95,30 @@ final class primary_extend_test extends \advanced_testcase {
 
         $primarynav = new \core\navigation\views\primary($PAGE);
         $primarynav->initialise();
-        $this->assertSame(['home'], $primarynav->get_children_key_list(),
-            'Unsupported primary menu modification detected, use new primary_extend hook instead.');
+        $this->assertSame(
+            [],
+            $primarynav->get_children_key_list(),
+            'Unsupported primary menu modification detected, use new primary_extend hook instead.'
+        );
 
         $this->setAdminUser();
         $primarynav = new \core\navigation\views\primary($PAGE);
         $primarynav->initialise();
-        $this->assertSame(['home', 'myhome', 'mycourses'], $primarynav->get_children_key_list(),
-            'Unsupported primary menu modification detected, use new primary_extend hook instead.');
+        $this->assertSame(
+            ['myhome', 'mycourses'],
+            $primarynav->get_children_key_list(),
+            'Unsupported primary menu modification detected, use new primary_extend hook instead.'
+        );
     }
 
     /**
      * Test adding of primary menu items via hook.
-     * @covers \core\navigation\views\primary::initialise
      */
     public function test_primary_menu_extending(): void {
         global $PAGE;
         $this->resetAfterTest();
+        set_config('enablemyhome', 0);
+        set_config('enabledashboard', 1);
 
         $PAGE = new \moodle_page();
         $PAGE->set_url('/');
@@ -123,23 +132,22 @@ final class primary_extend_test extends \advanced_testcase {
         $primarynav = new \core\navigation\views\primary($PAGE);
         $primarynav->initialise();
         $keys = $primarynav->get_children_key_list();
-        $this->assertCount(2, $keys);
+        $this->assertCount(1, $keys);
         $firstkey = array_shift($keys);
-        $this->assertSame('home', $firstkey);
-        $secondkey = array_shift($keys);
         /** @var \navigation_node $pokus */
-        $pokus = $primarynav->get($secondkey);
+        $pokus = $primarynav->get($firstkey);
         $this->assertInstanceOf(\navigation_node::class, $pokus);
         $this->assertSame('Pokus', $pokus->text);
     }
 
     /**
      * Test replacing of the whole primary menu.
-     * @covers \core\navigation\views\primary::initialise
      */
     public function test_primary_menu_replacing(): void {
         global $PAGE;
         $this->resetAfterTest();
+        set_config('enablemyhome', 0);
+        set_config('enabledashboard', 1);
 
         $PAGE = new \moodle_page();
         $PAGE->set_url('/');

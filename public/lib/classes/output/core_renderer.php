@@ -37,6 +37,7 @@ use core\hook\output\after_standard_main_region_html_generation;
 use core\hook\output\before_footer_html_generation;
 use core\hook\output\before_html_attributes;
 use core\hook\output\before_http_headers;
+use core\hook\output\before_help_icon_rendered;
 use core\hook\output\before_standard_footer_html_generation;
 use core\hook\output\before_standard_top_of_body_html_generation;
 use core\output\actions\component_action;
@@ -216,6 +217,10 @@ class core_renderer extends renderer_base {
             );
         }
 
+        $lang = optional_param('lang', '', PARAM_LANG);
+        $languages = \get_string_manager()->get_list_of_translations();
+        $hook->add_html($this->language_header_links($languages, $lang));
+
         $output = $hook->get_output();
 
         // Set up help link popups for all links with the helptooltip class
@@ -289,6 +294,77 @@ class core_renderer extends renderer_base {
         }
 
         return $output;
+    }
+
+    /**
+     * Any language related header links to help crawlers index pages in the correct languages.
+     *
+     * @param string[] $languages that are installed
+     * @param string $langparam what is the optional lang param
+     * @return string HTML fragment.
+     */
+    public function language_header_links($languages, $langparam = '') {
+        global $CFG;
+
+        $html = '';
+
+        // First find what languages are crawlable.
+        $crawlable = [];
+        $langcodes = array_map('trim', explode(',', $CFG->langscrawlable ?? ''));
+        foreach ($langcodes as $langcode) {
+            // If the langcode contains optional mapping use it instead.
+            $parts = explode('|', $langcode);
+            $crawlable[$parts[0]] = end($parts);
+        }
+        $crawlable = array_filter($crawlable);
+
+        // Only include languages that are actually installed on this site.
+        $crawlable = array_filter($crawlable, fn($langpack) => isset($languages[$langpack]), ARRAY_FILTER_USE_KEY);
+
+        // If we have no lang param, or we see a language param that isn't allowed
+        // then point the crawler back to the canonical page.
+        if (empty($langparam) || !array_key_exists($langparam, $crawlable)) {
+            $html .= html_writer::empty_tag('link', [
+                'rel' => 'canonical',
+                'href' => $this->page->url->out(false),
+            ]);
+            $html .= "\n";
+        }
+
+        // If we see a language param that is allowed to be crawled then this page
+        // is also canonical as well as the original one without any language param.
+        if (!empty($langparam) && array_key_exists($langparam, $crawlable)) {
+            $html .= html_writer::empty_tag('link', [
+                'rel' => 'canonical',
+                'href' => $this->page->url->out(false, ['lang' => $langparam]),
+            ]);
+            $html .= "\n";
+        }
+
+        // If we allow crawling of more than one language then each page should
+        // link to all the language variants of the same page.
+        if (!empty($crawlable)) {
+            $html .= html_writer::empty_tag('link', [
+                'rel' => 'alternate',
+                'hreflang' => $CFG->lang,
+                'href' => $this->page->url->out(false),
+            ]);
+            $html .= "\n";
+
+            foreach ($crawlable as $langpack => $langcode) {
+                // Skip the default language — it's already emitted as the first alternate above.
+                if ($langpack === $CFG->lang) {
+                    continue;
+                }
+                $html .= html_writer::empty_tag('link', [
+                    'rel' => 'alternate',
+                    'hreflang' => $langcode,
+                    'href' => $this->page->url->out(false, ['lang' => $langpack]),
+                ]);
+                $html .= "\n";
+            }
+        }
+        return $html;
     }
 
     /**
@@ -689,7 +765,7 @@ class core_renderer extends renderer_base {
             if (!isguestuser()) {
                 // Include this file only when required.
                 require_once($CFG->dirroot . '/user/lib.php');
-                if (($count = user_count_login_failures($USER)) && !empty($CFG->displayloginfailures)) {
+                if (($count = \core\user::count_login_failures($USER)) && !empty($CFG->displayloginfailures)) {
                     $loggedinas .= '<div class="loginfailures">';
                     $a = new stdClass();
                     $a->attempts = $count;
@@ -844,7 +920,7 @@ class core_renderer extends renderer_base {
         if (isset($SESSION->justloggedin) && !empty($CFG->displayloginfailures)) {
             require_once($CFG->dirroot . '/user/lib.php');
             // Set second parameter to false as we do not want reset the counter, the same message appears on footer.
-            if ($count = user_count_login_failures($USER, false)) {
+            if ($count = \core\user::count_login_failures($USER, false)) {
                 $this->page->add_body_class('loginfailures');
             }
         }
@@ -1240,6 +1316,7 @@ class core_renderer extends renderer_base {
         if ($blockid !== null) {
             $menu->set_owner_selector('#' . $blockid);
         }
+        $menu->set_kebab_trigger(get_string('actionsmenu'), extraclasses: 'ms-1');
         $menu->attributes['class'] .= ' block-control-actions commands';
         return $this->render($menu);
     }
@@ -1581,7 +1658,11 @@ class core_renderer extends renderer_base {
         } else {
             $position = get_string('moveblockafter', 'block', $previous);
         }
-        return html_writer::tag('a', html_writer::tag('span', $position, ['class' => 'accesshide']), ['href' => $target->url, 'class' => 'blockmovetarget']);
+        return html_writer::tag(
+            'a',
+            html_writer::tag('span', $position, ['class' => 'visually-hidden']),
+            ['href' => $target->url, 'class' => 'blockmovetarget']
+        );
     }
 
     /**
@@ -1676,23 +1757,35 @@ class core_renderer extends renderer_base {
         return $this->action_link($url, $text . $icon, $action, $attributes);
     }
 
-   /**
-    * Print a message along with button choices for Continue/Cancel
-    *
-    * If a string or moodle_url is given instead of a single_button, method defaults to post.
-    *
-    * @param string $message The question to ask the user
-    * @param single_button|moodle_url|string $continue The single_button component representing the Continue answer. Can also be a moodle_url or string URL
-    * @param single_button|moodle_url|string $cancel The single_button component representing the Cancel answer. Can also be a moodle_url or string URL
-    * @param array $displayoptions optional extra display options
-    * @return string HTML fragment
-    */
+    /**
+     * Print a message along with button choices for Continue/Cancel
+     *
+     * If a string or moodle_url is given instead of a single_button, method defaults to post.
+     *
+     * @param string $message The question to ask the user
+     * @param single_button|moodle_url|string $continue The single_button component representing the Continue answer.
+     *      Can also be a moodle_url or string URL
+     * @param single_button|moodle_url|string $cancel The single_button component representing the Cancel answer.
+     *      Can also be a moodle_url or string URL
+     * @param array $displayoptions Display options (Optional).
+     *      Possible options:
+     *      - confirmtitle: The title to display above the message
+     *      - continuestr: The label to use for the continue button (if $continue is not a single_button)
+     *      - cancelstr: The label to use for the cancel button (if $cancel is not a single_button)
+     *      - headinglevel: The heading level to use for the title (1-6). Default is 4.
+     *      - type: The button type to use for the continue button (if $continue is not a single_button). Default is BUTTON_PRIMARY.
+     * @return string HTML fragment
+     */
     public function confirm($message, $continue, $cancel, array $displayoptions = []) {
 
         // Check existing displayoptions.
         $displayoptions['confirmtitle'] = $displayoptions['confirmtitle'] ?? get_string('confirm');
         $displayoptions['continuestr'] = $displayoptions['continuestr'] ?? get_string('continue');
         $displayoptions['cancelstr'] = $displayoptions['cancelstr'] ?? get_string('cancel');
+        $headinglevel = $displayoptions['headinglevel'] ?? 4;
+        if ($headinglevel < 1 || $headinglevel > 6) {
+            throw new coding_exception('The headinglevel option to $OUTPUT->confirm() must be between 1 and 6.');
+        }
 
         if ($continue instanceof single_button) {
             // Continue button should be primary if set to secondary type as it is the fefault.
@@ -1737,7 +1830,7 @@ class core_renderer extends renderer_base {
         $output = $this->box_start('generalbox modal modal-dialog modal-in-page show', 'notice', $attributes);
         $output .= $this->box_start('modal-content', 'modal-content');
         $output .= $this->box_start('modal-header px-3', 'modal-header');
-        $output .= html_writer::tag('h4', $displayoptions['confirmtitle']);
+        $output .= html_writer::tag('h' . $headinglevel, $displayoptions['confirmtitle'], ['class' => 'h4']);
         $output .= $this->box_end();
         $attributes = [
             'role' => 'alert',
@@ -2082,7 +2175,12 @@ class core_renderer extends renderer_base {
 
             $scalearray = [RATING_UNSET_RATING => $strrate . '...'] + $rating->settings->scale->scaleitems;
             $scaleattrs = ['class' => 'postratingmenu ratinginput', 'id' => 'menurating' . $rating->itemid];
-            $ratinghtml .= html_writer::label($rating->rating, 'menurating' . $rating->itemid, false, ['class' => 'accesshide']);
+            $ratinghtml .= html_writer::label(
+                $rating->rating,
+                'menurating' . $rating->itemid,
+                false,
+                ['class' => 'visually-hidden']
+            );
             $ratinghtml .= html_writer::select($scalearray, 'rating', $rating->rating, false, $scaleattrs);
 
             // output submit button
@@ -2167,7 +2265,21 @@ class core_renderer extends renderer_base {
      */
     protected function render_help_icon(help_icon $helpicon) {
         $context = $helpicon->export_for_template($this);
-        return $this->render_from_template('core/help_icon', $context);
+
+        $hook = new before_help_icon_rendered($helpicon, $this, $context);
+        di::get(hook_manager::class)->dispatch($hook);
+
+        // If a plugin provided a complete replacement, return it directly.
+        if ($hook->get_replacement() !== null) {
+            return $hook->get_replacement();
+        }
+
+        // Render with any extra HTML before/after the help icon.
+        $output = $hook->get_before_icon();
+        $output .= $this->render_from_template('core/help_icon', $hook->get_templatecontext());
+        $output .= $hook->get_after_icon();
+
+        return $output;
     }
 
     /**
@@ -2372,7 +2484,18 @@ class core_renderer extends renderer_base {
             $this->add_action_handler(new popup_action('click', $url), $id);
         }
 
-        return html_writer::tag('a', $output, $attributes);
+        $output = html_writer::tag('a', $output, $attributes);
+
+        // Show suspended label if needed.
+        if ($userpicture->showsuspended && property_exists($user, 'suspended') && $user->suspended) {
+            $output .= html_writer::tag(
+                'span',
+                get_string('suspended', 'auth'),
+                ['class' => 'badge text-bg-warning ms-1']
+            );
+        }
+        return $output;
+
     }
 
     /**
@@ -2501,13 +2624,28 @@ EOD;
      */
     public function edit_switch() {
         if ($this->page->user_allowed_editing()) {
+            // Generated once here, rather than via the template's own {{uniqid}} helper, so the
+            // same id can be shared between the reactprops below and the NonJS fallback markup.
+            $elementid = html_writer::random_id('editingswitch');
+            $checked = $this->page->user_is_editing();
             $temp = (object) [
                 'legacyseturl' => (new moodle_url('/editmode.php'))->out(false),
                 'pagecontextid' => $this->page->context->id,
                 'pageurl' => $this->page->url,
                 'sesskey' => sesskey(),
+                'elementid' => $elementid,
+                // JSON props for the core/EditModeSwitch React component (core/nav/PrimaryNav's
+                // export_react_props() pattern): built server-side so the React markup and the
+                // NonJS fallback markup below can never disagree about id/label/state.
+                'reactprops' => json_encode([
+                    'id' => $elementid,
+                    'context' => $this->page->context->id,
+                    'pageurl' => $this->page->url->out(false),
+                    'checked' => $checked,
+                    'label' => get_string('editmode'),
+                ], JSON_UNESCAPED_UNICODE),
             ];
-            if ($this->page->user_is_editing()) {
+            if ($checked) {
                 $temp->checked = true;
             }
             return $this->render_from_template('core/editswitch', $temp);
@@ -2564,6 +2702,9 @@ EOD;
 
         $output = '';
         $obbuffer = '';
+
+        // Do not display the navigation footer when encountering an error.
+        $this->page->set_show_navigation_footer(false);
 
         if ($this->has_started()) {
             // we can not always recover properly here, we have problems with output buffering,
@@ -2804,7 +2945,9 @@ EOD;
      * @return string the HTML to output.
      */
     public function skip_link_target($id = null) {
-        return html_writer::span('', '', ['id' => $id]);
+        // The tabindex="-1" makes the target focusable so that activating the skip link moves
+        // keyboard focus to it, rather than leaving focus on the link (which would trap the user).
+        return html_writer::span('', '', ['id' => $id, 'tabindex' => -1]);
     }
 
     /**
@@ -3126,7 +3269,7 @@ EOD;
         $loginurl = get_login_url();
 
         // Get some navigation opts.
-        $opts = user_get_user_navigation_info($user, $this->page);
+        $opts = \core\user::get_user_navigation_info($user, $this->page);
 
         if (!empty($opts->unauthenticateduser)) {
             $returnstr = get_string($opts->unauthenticateduser['content'], 'moodle');
@@ -3222,10 +3365,12 @@ EOD;
                         $am->add($divider);
                         break;
 
-                    case 'invalid':
-                        // Silently skip invalid entries (should we post a notification?).
+                    case 'header':
+                        $am->add($this->render_from_template('core/user_action_menu_item_header', $value));
                         break;
-
+                    case 'text':
+                        $am->add($this->render_from_template('core/user_action_menu_item_text', $value));
+                        break;
                     case 'link':
                         // Process this as a link item.
                         $pix = null;
@@ -3240,7 +3385,7 @@ EOD;
                         }
 
                         $al = new action_menu\link_secondary(
-                            $value->url,
+                            new \moodle_url($value->url),
                             $pix,
                             $value->title,
                             ['class' => 'icon']
@@ -3990,6 +4135,21 @@ EOD;
     }
 
     /**
+     * Returns the telemetry trace id for the current page, if available.
+     *
+     * This can be used to correlate logs and telemetry data with specific page views.
+     * It is typically presented in the footer or somewhere inconspicious so that user's experiencing difficulties
+     * may be asked for it.
+     *
+     * The value is also passed in the Response header if required.
+     *
+     * @return string|null
+     */
+    public function telemetry_traceid(): ?string {
+        return \core\telemetry::get_page_id();
+    }
+
+    /**
      * Returns the communication link, complete with html.
      *
      * @return string
@@ -4123,12 +4283,12 @@ EOD;
             }
 
             // Only provide user information if the user is the current user, or a user which the current user can view.
-            // When checking user_can_view_profile(), either:
+            // When checking \core\user::can_view_profile(), either:
             // If the page context is course, check the course context (from the page object) or;
             // If page context is NOT course, then check across all courses.
             $course = ($this->page->context->contextlevel == CONTEXT_COURSE) ? $this->page->course : null;
 
-            if (user_can_view_profile($user, $course)) {
+            if (\core\user::can_view_profile($user, $course)) {
                 // Use the user's full name if the heading isn't set.
                 if (empty($heading)) {
                     $heading = fullname($user);
@@ -4290,6 +4450,7 @@ EOD;
         $header->pageheadingbutton = $this->page_heading_button();
         $header->courseheader = $this->course_header();
         $header->headeractions = $this->page->get_header_actions();
+        $header->headerextras = $this->page->get_header_extras();
         if (!empty($pagetype) && !empty($homepagetype) && $pagetype == $homepagetype) {
             $header->welcomemessage = \core_user::welcome_message();
         }
@@ -4471,6 +4632,10 @@ EOD;
      * @return string
      */
     public function region_main_settings_menu() {
+        if ($this->page->hide_settings()) {
+            return '';
+        }
+
         $context = $this->page->context;
         $menu = new action_menu();
 
@@ -4483,7 +4648,7 @@ EOD;
                 $buildmenu = true;
             } else if (
                 !empty($node) && ($node->type == navigation_node::TYPE_ACTIVITY ||
-                            $node->type == navigation_node::TYPE_RESOURCE)
+                    $node->type == navigation_node::TYPE_RESOURCE)
             ) {
                 $items = $this->page->navbar->get_items();
                 $navbarnode = end($items);
@@ -4535,7 +4700,7 @@ EOD;
      * @param int $limit limit the number of tags to display, if size of $tags is more than this limit the "more" link
      *               will be appended to the end, JS will toggle the rest of the tags
      * @param context $pagecontext specify if needed to overwrite the current page context for the view tag link
-     * @param bool $accesshidelabel if true, the label should have class="accesshide" added.
+     * @param bool $accesshidelabel if true, the label should have class="visually-hidden" added.
      * @param bool $displaylink Indicates whether the tag should be displayed as a link.
      * @return string
      */
@@ -4614,21 +4779,7 @@ EOD;
      * @return string
      */
     public function render_login(\core_auth\output\login $form) {
-        global $CFG, $SITE;
-
         $context = $form->export_for_template($this);
-
-        $context->errorformatted = $this->error_text($context->error);
-        $url = $this->get_logo_url();
-        if ($url) {
-            $url = $url->out(false);
-        }
-        $context->logourl = $url;
-        $context->sitename = format_string(
-            $SITE->fullname,
-            true,
-            ['context' => context_course::instance(SITEID), "escape" => false]
-        );
 
         return $this->render_from_template('core/loginform', $context);
     }
@@ -4753,6 +4904,19 @@ EOD;
     }
 
     /**
+     * Wraps a JS snippet in an IIFE that removes its own script element from the DOM after executing.
+     *
+     * Use this for inline scripts emitted repeatedly (e.g. progress bar updates, streaming
+     * replacements) to prevent DOM node accumulation during long-running pages.
+     *
+     * @param string $js The JS snippet to wrap.
+     * @return string HTML script element.
+     */
+    protected function script_self_removing(string $js): string {
+        return html_writer::script("(function(s){\n{$js}s.remove();\n})(document.currentScript);");
+    }
+
+    /**
      * Renders a progress bar.
      *
      * Do not use $OUTPUT->render($bar), instead use progress_bar::create().
@@ -4780,7 +4944,7 @@ EOD;
      */
     public function render_progress_bar_update(string $id, float $percent, string $msg, string $estimate,
         bool $error = false): string {
-        return html_writer::script(js_writer::function_call('updateProgressBar', [
+        return $this->script_self_removing(js_writer::function_call('updateProgressBar', [
             $id,
             round($percent, 1),
             $msg,
@@ -4916,7 +5080,9 @@ EOD;
         // Create an unclosed element for the streamed content to append into.
         $id = uniqid();
         $html .= html_writer::start_tag($element, ['id' => $id]);
-        $html .= html_writer::tag('script', "document.querySelector('$selector').append(document.getElementById('$id'))");
+        $html .= $this->script_self_removing(
+            "document.querySelector('$selector').append(document.getElementById('$id'));"
+        );
         $html .= "\n";
         return $html;
     }
@@ -4963,7 +5129,7 @@ EOD;
         // Escape html for use inside a javascript string.
         $html = addslashes_js($html);
         $property = $outer ? 'outerHTML' : 'innerHTML';
-        $output = html_writer::tag('script', "document.querySelector('$selector').$property = '$html';");
+        $output = $this->script_self_removing("document.querySelector('$selector').$property = '$html';");
         $output .= "\n";
         return $output;
     }

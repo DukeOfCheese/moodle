@@ -18,7 +18,11 @@ namespace core_ai;
 
 use core\exception\coding_exception;
 use core_ai\aiactions\base;
+use core_ai\aiactions\explain_text;
+use core_ai\aiactions\generate_image;
+use core_ai\aiactions\generate_text;
 use core_ai\aiactions\responses;
+use core_ai\aiactions\summarise_text;
 use core\plugininfo\aiprovider as aiproviderplugin;
 /**
  * AI subsystem manager.
@@ -70,6 +74,62 @@ class manager {
     }
 
     /**
+     * Get the enabled AI placements available in a context.
+     *
+     * @param \context $context The context.
+     * @return array An array of placement class names indexed by component name.
+     */
+    public static function get_placements_available_in_context(\context $context): array {
+        $placements = [];
+        foreach (static::get_enabled_placements() as $component => $classname) {
+            if ($classname::is_available_in_context($context)) {
+                $placements[$component] = $classname;
+            }
+        }
+
+        return $placements;
+    }
+
+    /**
+     * Get all enabled AI placements.
+     *
+     * This is useful where a placement must be selected before a concrete
+     * context exists, for example while creating a course.
+     *
+     * @return array An array of placement class names indexed by component name.
+     */
+    public static function get_enabled_placements(): array {
+        $placements = [];
+        foreach (\core_plugin_manager::instance()->get_plugins_of_type('aiplacement') as $placement) {
+            if (!$placement->is_enabled()) {
+                continue;
+            }
+
+            $component = 'aiplacement_' . $placement->name;
+            $placements[$component] = static::get_ai_plugin_classname($component);
+        }
+
+        return $placements;
+    }
+
+    /**
+     * Get the available actions from all enabled AI placements.
+     *
+     * @param \context $context The context.
+     * @param bool $checkcontext Whether to check the action is available in the context.
+     * @return array The available actions.
+     */
+    public static function get_placement_actions_available(\context $context, bool $checkcontext = true): array {
+        $actions = [];
+
+        foreach (static::get_placements_available_in_context($context) as $placement) {
+            $actions = array_merge($actions, $placement::get_actions_available($context, $checkcontext));
+        }
+
+        return $actions;
+    }
+
+    /**
      * Given a list of actions get the provider instances that support them.
      *
      * Will return an array of arrays, indexed by action name.
@@ -108,7 +168,7 @@ class manager {
      * @return responses\response_base The result of the action.
      */
     protected function call_action_provider(provider $provider, base $action): responses\response_base {
-        $classname = 'process_' . $action->get_basename();
+        $classname = 'process_' . $action::get_basename();
         $classpath = substr($provider::class, 0, strpos($provider::class, '\\') + 1);
         $processclass = $classpath . $classname;
         $processor = new $processclass($provider, $action);
@@ -125,9 +185,9 @@ class manager {
      * @return responses\response_base The result of the action.
      */
     public function process_action(base $action): responses\response_base {
-        // Get the action response_base name.
+        // Get the action response_base class name.
         $actionname = $action::class;
-        $responseclassname = 'core_ai\\aiactions\\responses\\response_' . $action->get_basename();
+        $responseclassname = $action::get_response_classname();
 
         // Get the providers that support the action.
         $providers = $this->get_providers_for_actions([$actionname], true);
@@ -153,6 +213,16 @@ class manager {
         }
 
         // Response if there are no providers available.
+        if (!class_exists($responseclassname)) {
+            return new responses\response_generic(
+                success: false,
+                actionname: $actionname,
+                errorcode: -1,
+                error: get_string('error:noproviders', 'core_ai'),
+                errormessage: get_string('error:defaultmessage', 'core_ai'),
+            );
+        }
+
         return new $responseclassname(
             success: false,
             errorcode: -1,
@@ -174,12 +244,15 @@ class manager {
         responses\response_base $response,
     ): int {
         global $DB;
+        $responsedata = $response->get_response_data();
+        $contextid = $action->get_configuration('contextid');
+
         // Store the action result.
         $record = (object) [
-            'actionname' => $action->get_basename(),
+            'actionname' => $action::class,
             'success' => $response->get_success(),
             'userid' => $action->get_configuration('userid'),
-            'contextid' => $action->get_configuration('contextid'),
+            'contextid' => $contextid,
             'provider' => $provider->get_name(),
             'errorcode' => $response->get_errorcode(),
             'error' => $response->get_error(),
@@ -187,6 +260,9 @@ class manager {
             'timecreated' => $action->get_configuration('timecreated'),
             'timecompleted' => $response->get_timecreated(),
             'model' => $response->get_model_used(),
+            'prompttokens' => $responsedata['prompttokens'] ?? null,
+            'completiontokens' => $responsedata['completiontokens'] ?? null,
+            'courseid' => self::resolve_courseid((int) $contextid),
         ];
 
         try {
@@ -207,6 +283,61 @@ class manager {
         }
 
         return $recordid;
+    }
+
+    /**
+     * Resolve the course id that an action's context belongs to, for course-level usage reporting.
+     *
+     * Not every action context resolves to a course (for example system or user context actions),
+     * in which case -1 is stored to distinguish "resolved, no course" from the not-yet-backfilled
+     * default of 0 used for rows created before this column existed.
+     *
+     * @param int $contextid The id of the context the action was made in.
+     * @return int The course id, or -1 if the context does not resolve to a course.
+     */
+    public static function resolve_courseid(int $contextid): int {
+        try {
+            $context = \context::instance_by_id($contextid, IGNORE_MISSING);
+        } catch (\dml_exception $e) {
+            return -1;
+        }
+
+        if (!$context) {
+            return -1;
+        }
+
+        $coursecontext = $context->get_course_context(false);
+
+        return $coursecontext ? (int) $coursecontext->instanceid : -1;
+    }
+
+    /**
+     * Get the full detail of a single logged AI action, for the "view detail" page linked from usage reports.
+     *
+     * Merges the {@see ai_action_register} row with its per-action-type row (e.g. the stored prompt and
+     * generated content for a generate_text action), when one exists for a recognised action type.
+     *
+     * @param int $id The id of the ai_action_register row to load.
+     * @return \stdClass|null The merged record with an additional 'typedata' property, or null if not found.
+     */
+    public static function get_action_detail(int $id): ?\stdClass {
+        global $DB;
+
+        $record = $DB->get_record('ai_action_register', ['id' => $id]);
+        if (!$record) {
+            return null;
+        }
+
+        // Only query per-action-type tables for recognised action classes.
+        $record->typedata = match ($record->actionname) {
+            generate_text::class => $DB->get_record('ai_action_generate_text', ['id' => $record->actionid]) ?: null,
+            summarise_text::class => $DB->get_record('ai_action_summarise_text', ['id' => $record->actionid]) ?: null,
+            explain_text::class => $DB->get_record('ai_action_explain_text', ['id' => $record->actionid]) ?: null,
+            generate_image::class => $DB->get_record('ai_action_generate_image', ['id' => $record->actionid]) ?: null,
+            default => null,
+        };
+
+        return $record;
     }
 
     /**
@@ -248,18 +379,21 @@ class manager {
      * Set the action state for a given plugin.
      *
      * @param string $plugin The name of the plugin.
-     * @param string $actionbasename The action to be set.
+     * @param string $actionclass The fully qualified action class name to be set.
      * @param int $enabled The state to be set (e.g., enabled or disabled).
      * @param int $instanceid The instance id of the instance.
      * @return bool Returns true if the configuration was successfully set, false otherwise.
      */
     public function set_action_state(
         string $plugin,
-        string $actionbasename,
+        string $actionclass,
         int $enabled,
         int $instanceid = 0
     ): bool {
-        $actionclass = 'core_ai\\aiactions\\' . $actionbasename;
+        if (!class_exists($actionclass) || !is_a($actionclass, base::class, true)) {
+            throw new coding_exception("Action class does not exist or is not valid: {$actionclass}");
+        }
+
         $oldvalue = $this->is_action_enabled($plugin, $actionclass, $instanceid);
 
         // Check if we are setting an action for a provider or placement.
@@ -270,22 +404,30 @@ class manager {
 
             // Update the enabled state of the action.
             $actionconfig = $provider->actionconfig;
-            $actionconfig[$actionclass]['enabled'] = (bool)$enabled;
+            $actionconfig[$actionclass]['enabled'] = (bool) $enabled;
 
             return $this->update_provider_instance(
                 provider: $provider,
-                actionconfig: $actionconfig)->actionconfig[$actionclass]['enabled'];
+                actionconfig: $actionconfig,
+            )->actionconfig[$actionclass]['enabled'];
 
         } else {
             // Handle placement actions.
             // Only set value if there is no config setting or if the value is different from the previous one.
-            if ($oldvalue !== (bool)$enabled) {
-                set_config($actionbasename, $enabled, $plugin);
-                add_to_config_log('disabled', !$oldvalue, !$enabled, $plugin);
-                \core_plugin_manager::reset_caches();
-                return true;
+            if ($oldvalue === (bool) $enabled) {
+                return false;
             }
-            return false;
+
+            $enabledactions = get_config($plugin, 'enabledactions');
+            $enabledactions = $enabledactions ? (array) json_decode($enabledactions, true) : [];
+            $oldjson = json_encode($enabledactions);
+            $enabledactions[$actionclass] = (int) $enabled;
+            $newjson = json_encode($enabledactions);
+            set_config('enabledactions', $newjson, $plugin);
+            add_to_config_log('enabledactions', $oldjson, $newjson, $plugin);
+            \core_plugin_manager::reset_caches();
+
+            return true;
         }
     }
 
@@ -330,12 +472,16 @@ class manager {
             return $this->is_provider_action_enabled($plugin, $actionclass, $instanceid);
         } else {
             // Handle placement actions.
-            $value = get_config($plugin, $actionclass::get_basename());
-            // If not exist in DB, set it to true (enabled).
-            if ($value === false) {
+            $enabledactions = get_config($plugin, 'enabledactions');
+            // If no enabledactions config exists, default to enabled.
+            if ($enabledactions === false) {
                 return true;
             }
-            return (bool) $value;
+            $enabledactions = json_decode($enabledactions, true);
+            if (!is_array($enabledactions) || !array_key_exists($actionclass, $enabledactions)) {
+                return true;
+            }
+            return (bool) $enabledactions[$actionclass];
         }
     }
 
@@ -371,25 +517,15 @@ class manager {
 
     /**
      * Check if an action is available.
-     * Action is available if it is enabled for at least one enabled provider.
+     * An action is available if at least one provider instance is enabled, configured and has the action enabled.
      *
      * @param string $actionclass The fully qualified action class name to be checked.
      * @return bool
      */
     public function is_action_available(string $actionclass): bool {
+        // Only enabled and configured provider instances that have the action enabled are returned.
         $providers = $this->get_providers_for_actions([$actionclass], true);
-        // Check if the requested action is enabled for at least one provider.
-        foreach ($providers as $provideractions) {
-            foreach ($provideractions as $provider) {
-                $classnamearray = explode('\\', $provider::class);
-                $pluginname = reset($classnamearray);
-                if ($this->is_action_enabled($pluginname, $actionclass)) {
-                    return true;
-                }
-            }
-        }
-        // There are no providers with this action enabled.
-        return false;
+        return !empty($providers[$actionclass]);
     }
 
     /**
@@ -537,6 +673,9 @@ class manager {
             $deleted = false;
         } else {
             $deleted = $this->db->delete_records('ai_providers', ['id' => $provider->id]);
+            if ($deleted) {
+                $this->update_provider_order($provider->id, aiproviderplugin::DISABLE);
+            }
         }
         return $deleted;
     }
@@ -654,12 +793,14 @@ class manager {
      * @throws dml_exception
      */
     public function update_provider_order(int $providerid, string|int $action): void {
-        $order = explode(',', get_config('core_ai', 'provider_order'));
+        $raworder = (string) get_config('core_ai', 'provider_order');
+        $order = array_filter(explode(',', $raworder), 'strlen');
+        $existingids = $this->db->get_fieldset('ai_providers', 'id');
+        $order = array_values(array_intersect($order, $existingids));
         $key = array_search($providerid, $order);
-
         switch ($action) {
             case aiproviderplugin::MOVE_UP:
-                if ($key >= 1) {
+                if ($key !== false && $key >= 1) {
                     $fsave = $order[$key];
                     $order[$key] = $order[$key - 1];
                     $order[$key - 1] = $fsave;
@@ -667,7 +808,7 @@ class manager {
                 break;
 
             case aiproviderplugin::MOVE_DOWN:
-                if ($key < (count($order) - 1)) {
+                if ($key !== false && $key < (count($order) - 1)) {
                     $fsave = $order[$key];
                     $order[$key] = $order[$key + 1];
                     $order[$key + 1] = $fsave;
@@ -675,13 +816,13 @@ class manager {
                 break;
 
             case aiproviderplugin::ENABLE:
-                if (!$key) {
+                if ($key === false) {
                     $order[] = $providerid;
                 }
                 break;
 
             case aiproviderplugin::DISABLE:
-                if ($key) {
+                if ($key !== false) {
                     unset($order[$key]);
                 }
                 break;
@@ -744,19 +885,36 @@ class manager {
         if (is_null($record->enableaitools) || $record->enableaitools) {
             // Get AI action settings and determine which ones are enabled.
             if (!empty($record->enabledaiactions)) {
-                $enabledaiactions = array_keys(
-                    array_filter((array) json_decode($record->enabledaiactions), function ($value): bool {
-                        return $value == 1;
-                    })
-                );
-                // Set to classname format.
-                foreach ($enabledaiactions as $key => $action) {
-                    $enabledaiactions[$key] = "core_ai\\aiactions\\{$action}";
-                }
+                $enabledaiactions = self::get_enabled_actions_from_json($record->enabledaiactions);
             }
         }
 
         return $enabledaiactions;
+    }
+
+    /**
+     * Get enabled AI action classes from stored course module JSON.
+     *
+     * @param string $enabledaiactions The encoded action settings.
+     * @return array The enabled action class names.
+     */
+    public static function get_enabled_actions_from_json(string $enabledaiactions): array {
+        $actions = json_decode($enabledaiactions, true);
+        if (!is_array($actions)) {
+            return [];
+        }
+
+        return array_keys(array_filter($actions, fn($value): bool => $value == 1));
+    }
+
+    /**
+     * Get a form-safe field name for an AI action.
+     *
+     * @param string $actionclass The fully qualified action class name.
+     * @return string The form field name.
+     */
+    public static function get_action_form_field_name(string $actionclass): string {
+        return 'action-' . str_replace('\\', '--', ltrim($actionclass, '\\'));
     }
 
     /**
@@ -775,9 +933,10 @@ class manager {
         }
 
         $enableaitools = $DB->get_field('course', 'enableaitools', ['id' => $courseid]);
-        if (!is_null($enableaitools) && !$enableaitools) {
-            return false;
+        if (is_null($enableaitools)) {
+            return !empty(get_config('moodlecourse', 'enableaitools'));
         }
-        return true;
+
+        return !empty($enableaitools);
     }
 }

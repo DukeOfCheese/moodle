@@ -83,7 +83,7 @@ class general_action_bar extends action_bar {
      * @return string
      */
     public function get_template(): string {
-        return 'core_grades/general_action_bar';
+        return 'core/navigation_action_bar';
     }
 
     /**
@@ -187,7 +187,7 @@ class general_action_bar extends action_bar {
             $menu[][get_string('moremenu')] = $moregroup;
         }
 
-        $selectmenu = new select_menu('gradesactionselect', $menu, $this->activeurl->out(false));
+        $selectmenu = new select_menu('gradesactionselect', $menu, $this->activeurl->out(false), true);
         $selectmenu->set_label(get_string('gradebooknavigationmenu', 'grades'), ['class' => 'visually-hidden']);
 
         return $selectmenu;

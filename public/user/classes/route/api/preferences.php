@@ -24,6 +24,7 @@ use core\router\schema\objects\scalar_type;
 use core\router\schema\response\payload_response;
 use core\router\schema\response\content\payload_response_type;
 use core\router\schema\response\response_type;
+use core\router\scope\scopeset;
 use core\user;
 use core_user\route\responses\user_preferences_response;
 use stdClass;
@@ -66,6 +67,9 @@ class preferences {
         responses: [
             new user_preferences_response(),
         ],
+    )]
+    #[scopeset(
+        new \core_user\route\scope\user\read_self(),
     )]
     public function get_preferences(
         ResponseInterface $response,
@@ -113,6 +117,10 @@ class preferences {
         responses: [
             new user_preferences_response(),
         ],
+    )]
+    #[scopeset(
+        new \core_user\route\scope\user\read_self(),
+        new \core_user\route\scope\user\update_self(),
     )]
     public function set_preferences(
         ResponseInterface $response,
@@ -170,8 +178,6 @@ class preferences {
         ),
         responses: [
             new \core\router\schema\response\response(
-                statuscode: 200,
-                description: 'OK',
                 content: [
                     new \core\router\schema\response\content\json_media_type(
                         schema: new \core\router\schema\objects\array_of_strings(
@@ -191,6 +197,10 @@ class preferences {
                 ],
             ),
         ],
+    )]
+    #[scopeset(
+        new \core_user\route\scope\user\read_self(),
+        new \core_user\route\scope\user\update_self(),
     )]
     public function set_preference(
         ResponseInterface $response,
@@ -228,7 +238,7 @@ class preferences {
         }
 
         if (!user::can_edit_preference($preference, $user)) {
-            throw new \core\exception\access_denied_exception('You do not have permission to edit this preference.');
+            throw new \core\exception\access_denied_exception('cannoteditthispreference');
         }
 
         if (isset($definition['type'])) {
@@ -255,7 +265,7 @@ class preferences {
 
         if ($user->id !== $USER->id) {
             throw new \core\exception\access_denied_exception(
-                'You do not have permission to view or edit preferences for other users.',
+                'cannotedituserpreferences',
             );
         }
     }

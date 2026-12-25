@@ -28,6 +28,7 @@ require_once($CFG->libdir . '/completionlib.php');
  * @copyright 2014 The Open University
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversMethod(\availability_completion\condition::class, 'load_course_structure')]
 final class condition_test extends \advanced_testcase {
 
     /**
@@ -381,7 +382,6 @@ final class condition_test extends \advanced_testcase {
     /**
      * Tests the is_available and get_description functions for previous activity option.
      *
-     * @dataProvider previous_activity_data
      * @param int $grade the current assign grade (0 for none)
      * @param int $condition true for complete, false for incomplete
      * @param string $mark activity to mark as complete
@@ -390,6 +390,7 @@ final class condition_test extends \advanced_testcase {
      * @param bool $resultnot if it must be available when the condition is inverted
      * @param string $description the availabiklity text to check
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('previous_activity_data')]
     public function test_previous_activity(int $grade, int $condition, string $mark, string $activity,
             bool $result, bool $resultnot, string $description): void {
         global $CFG, $DB;
@@ -562,7 +563,6 @@ final class condition_test extends \advanced_testcase {
      * Tests the is_available and get_description functions for
      * previous activity option in course sections.
      *
-     * @dataProvider section_previous_activity_data
      * @param int $condition condition value
      * @param bool $mark if Page 1 must be mark as completed
      * @param string $section section to add the availability
@@ -570,6 +570,7 @@ final class condition_test extends \advanced_testcase {
      * @param bool $resultnot expected negated result
      * @param string $description description to match
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('section_previous_activity_data')]
     public function test_section_previous_activity(int $condition, bool $mark, string $section,
                 bool $result, bool $resultnot, string $description): void {
         global $CFG, $DB;
@@ -797,5 +798,155 @@ final class condition_test extends \advanced_testcase {
         $this->assertFalse($cond->update_dependency_id('course_modules', 12, 34));
         $after = $cond->save();
         $this->assertEquals(condition::OPTION_PREVIOUS, $after->cm);
+    }
+
+    /**
+     * Data provider for subsection previous activity tests.
+     *
+     * Each test case has:
+     * - testtype: What to test (subsection, first_activity, second_activity, delegated_section)
+     * - activity: Which activity to test (key in $activities array)
+     * - expectedprevious: Key of the expected previous activity
+     *
+     * @return array[]
+     */
+    public static function subsection_previous_activity_data(): array {
+        return [
+            'Subsection previous activity' => [
+                'testtype' => 'subsection',
+                'activity' => 'subsection',
+                'expectedprevious' => 'assigna1',
+            ],
+            'First activity inside subsection inherits parent previous' => [
+                'testtype' => 'first_activity',
+                'activity' => 'assigna2',
+                'expectedprevious' => 'assigna1',
+            ],
+            'Second activity inside subsection references sibling' => [
+                'testtype' => 'second_activity',
+                'activity' => 'assigna3',
+                'expectedprevious' => 'assigna2',
+            ],
+            'Delegated section previous for section restriction' => [
+                'testtype' => 'delegated_section',
+                'activity' => 'delegated_section',
+                'expectedprevious' => 'assigna1',
+            ],
+        ];
+    }
+
+    /**
+     * Test previous activity with completion in subsection context.
+     *
+     * Course structure:
+     * Section A:
+     *   - Assignment A1 (completion ON)
+     *   - Subsection
+     *     - Assignment A2 (completion ON)
+     *     - Assignment A3 (no completion)
+     * Section B:
+     *   - Assignment B1 (completion ON)
+     *
+     * @param string $testtype Test type
+     * @param string $activity Activity key
+     * @param string $expectedprevious Expected previous activity key
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('subsection_previous_activity_data')]
+    public function test_subsection_previous_activity_context(
+        string $testtype,
+        string $activity,
+        string $expectedprevious
+    ): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $CFG->enablecompletion = true;
+        $CFG->enableavailability = true;
+
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['enablecompletion' => 1, 'numsections' => 2]);
+
+        // Section A: Assignment A1 (completion ON), Subsection.
+        $assigna1 = $generator->create_module('assign', [
+            'course' => $course->id,
+            'name' => 'Assignment A1',
+            'section' => 1,
+            'completion' => COMPLETION_TRACKING_MANUAL,
+        ]);
+
+        $subsection = $generator->create_module('subsection', [
+            'course' => $course->id,
+            'section' => 1,
+        ]);
+
+        // Section B: Assignment B1 (completion ON) - should not be referenced.
+        $assignb1 = $generator->create_module('assign', [
+            'course' => $course->id,
+            'name' => 'Assignment B1',
+            'section' => 2,
+            'completion' => COMPLETION_TRACKING_MANUAL,
+        ]);
+
+        // Get the delegated section and add activities inside.
+        $modinfo = get_fast_modinfo($course);
+        $subsectioncm = $modinfo->get_cm($subsection->cmid);
+        $delegatedsection = $subsectioncm->get_delegated_section_info();
+        $this->assertNotNull($delegatedsection);
+
+        // Inside subsection: Assignment A2 (completion ON), Assignment A3 (no completion).
+        $assigna2 = $generator->create_module('assign', [
+            'course' => $course->id,
+            'name' => 'Assignment A2',
+            'section' => $delegatedsection->section,
+            'completion' => COMPLETION_TRACKING_MANUAL,
+        ]);
+
+        $assigna3 = $generator->create_module('assign', [
+            'course' => $course->id,
+            'name' => 'Assignment A3',
+            'section' => $delegatedsection->section,
+            'completion' => COMPLETION_TRACKING_NONE,
+        ]);
+
+        // Rebuild modinfo.
+        $modinfo = get_fast_modinfo($course);
+
+        // Build activity map for easy reference.
+        $activities = [
+            'assigna1' => $assigna1,
+            'assigna2' => $assigna2,
+            'assigna3' => $assigna3,
+            'assignb1' => $assignb1,
+            'subsection' => $subsection,
+            'delegated_section' => $delegatedsection,
+        ];
+
+        $cond = new condition((object)[
+            'cm' => condition::OPTION_PREVIOUS,
+            'e' => COMPLETION_COMPLETE,
+        ]);
+
+        if ($testtype === 'delegated_section') {
+            // Test sectionfastprevious for section-level restrictions.
+            $ref = new \ReflectionMethod($cond, 'load_course_structure');
+            $ref->invoke($cond, $course);
+
+            $prop = new \ReflectionProperty($cond, 'sectionfastprevious');
+            $sectionfastprevious = $prop->getValue($cond);
+
+            $expectedcmid = $activities[$expectedprevious]->cmid;
+            $actualcmid = $sectionfastprevious[$activities['delegated_section']->id] ?? null;
+            $this->assertEquals($expectedcmid, $actualcmid);
+        } else {
+            // Test modfastprevious for module-level restrictions.
+            $testcmid = $testtype === 'subsection'
+                ? $activities['subsection']->cmid
+                : $activities[$activity]->cmid;
+
+            $expectedcmid = $activities[$expectedprevious]->cmid;
+            $prevcmid = $cond->get_cmid($course, $testcmid, null);
+            $this->assertEquals($expectedcmid, $prevcmid);
+        }
     }
 }

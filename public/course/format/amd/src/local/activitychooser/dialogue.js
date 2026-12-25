@@ -37,6 +37,7 @@ import * as Repository from 'core_courseformat/local/activitychooser/repository'
 import selectors from 'core_courseformat/local/activitychooser/selectors';
 import * as Templates from 'core/templates';
 const getPlugin = pluginName => import(pluginName);
+import emitDeprecation from 'core/deprecated';
 
 /**
  * Display the activity chooser modal.
@@ -111,10 +112,11 @@ export async function displayActivityChooserModal(
  * @param {Object} footerData Our base footer object.
  */
 export const displayChooser = (modalPromise, sectionModules, partialFavourite, footerData) => {
-    window.console.warn(
-        'The displayChooser function is deprecated. ' +
-        'Please displayActivityChooserModal instead.'
-    );
+    emitDeprecation('core_courseformat/local/activitychooser/dialogue::displayChooser', {
+        replacement: 'core_courseformat/local/activitychooser/dialogue::displayActivityChooserModal',
+        since: '5.1',
+        mdl: 'MDL-85533',
+    });
 
     // Register event listeners.
     modalPromise.then(modal => {
@@ -347,8 +349,14 @@ class ActivityChooserDialogue {
         const module = this.dialogueDom.getClosestChooserOption(target);
         const moduleName = module.dataset.modname;
         const moduleData = this.mappedModules.get(moduleName);
-        // We select the module now. This way the back button will keep the module selected.
-        this.handleOptionSelection(target);
+        if (module.getAttribute('aria-disabled') === 'true') {
+            // Keep 'Add' button disabled when only viewing the summary of a disabled option.
+            this.selectedModule = null;
+            this.dialogueDom.unmarkAllChooserOptionAsSelected();
+        } else {
+            // We select the module now. This way the back button will keep the module selected.
+            this.handleOptionSelection(target);
+        }
         // We need to know if the overall modal has a footer so we know when to show a real / vs fake footer.
         moduleData.showFooter = this.modal.hasFooterContent();
         this.dialogueDom.setBackButtonModuleData(moduleData);
@@ -411,6 +419,9 @@ class ActivityChooserDialogue {
     handleOptionSelection(target) {
         const option = this.dialogueDom.getClosestChooserOption(target);
         if (option === null) {
+            return;
+        }
+        if (option.getAttribute('aria-disabled') === 'true') {
             return;
         }
         this.selectedModule = option;
@@ -553,7 +564,7 @@ class ActivityChooserDialogue {
      * @return {Promise} A promise that resolves when the item is updated.
      */
     async updateFavouriteItemValue(internal, favourite) {
-        const moduleItem = this.mappedModules.find(({name}) => name === internal);
+        const moduleItem = [...this.mappedModules.values()].find(({name}) => name === internal);
         if (!moduleItem) {
             return;
         }
@@ -578,7 +589,7 @@ class ActivityChooserDialogue {
      */
     async refreshFavouritesTabContent() {
         this.isFavouriteTabDirty = false;
-        const favouriteCount = this.mappedModules.filter(mod => mod.favourite === true).size;
+        const favouriteCount = [...this.mappedModules.values()].filter(mod => mod.favourite === true).length;
         this.dialogueDom.toggleFavouriteTabDisplay(favouriteCount > 0);
         await this.dialogueDom.refreshFavouritesTabContent(this.mappedModules);
     }

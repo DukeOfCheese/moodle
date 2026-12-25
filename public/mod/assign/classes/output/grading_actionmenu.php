@@ -96,7 +96,7 @@ class grading_actionmenu implements templatable, renderable {
      * @return array Data to render.
      */
     public function export_for_template(\renderer_base $output): array {
-        global $PAGE;
+        global $PAGE, $USER;
 
         $course = $this->assign->get_course();
         $cm = get_coursemodule_from_id('assign', $this->cmid);
@@ -175,7 +175,7 @@ class grading_actionmenu implements templatable, renderable {
 
         if ($this->assign->is_any_submission_plugin_enabled()) {
             ['statusmenu' => $statusmenu, 'currentvalue' => $currentvalue] = $this->get_status_menu();
-            $statusselect = new \core\output\select_menu('status', $statusmenu, $currentvalue);
+            $statusselect = new \core\output\select_menu('status', $statusmenu, $currentvalue, true);
             $statusselect->set_label(get_string('status', 'mod_assign'), [], true);
             $data['statusselector'] = $statusselect->export_for_template($output);
         }
@@ -188,9 +188,21 @@ class grading_actionmenu implements templatable, renderable {
             $data['graderurl'] = $url->out(false);
         }
 
-        $gradingmanager = get_grading_manager($this->assign->get_context(), 'mod_assign', 'submissions');
-        $controller = $gradingmanager->get_active_controller();
-        $showquickgrading = empty($controller) && $this->assign->can_grade();
+        $markingworkflow = property_exists($this->assign->get_instance(), 'markingworkflow') &&
+            $this->assign->get_instance()->markingworkflow == '1' &&
+            $this->assign->is_user_allocated_marker($USER->id);
+
+        if ($markingworkflow) {
+            $url = new moodle_url('/mod/assign/view.php', [
+                'id' => $this->assign->get_course_module()->id,
+                'action' => 'marker',
+            ]);
+            $data['markerurl'] = $url->out(false);
+        }
+
+        $markerallocation = $this->assign->get_instance()->markingworkflow && $this->assign->get_instance()->markingallocation;
+        $showquickgrading = (!$this->assign->is_using_advanced_grading() && $this->assign->can_grade()) ||
+            ($markerallocation && has_capability('mod/assign:manageallocations', $this->assign->get_context()));
         if ($showquickgrading) {
             $quickgradingbaseurl = new moodle_url('/mod/assign/view.php', [
                 'id' => $this->assign->get_course_module()->id,

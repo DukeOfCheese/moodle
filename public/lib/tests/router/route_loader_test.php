@@ -17,6 +17,8 @@
 namespace core\router;
 
 use core\tests\router\route_testcase;
+use PHPUnit\Framework\Assert;
+use PHPUnit\Framework\Constraint\IsInstanceOf;
 use Slim\Routing\RoutingResults;
 
 /**
@@ -26,8 +28,8 @@ use Slim\Routing\RoutingResults;
  * @category   test
  * @copyright  Andrew Lyons <andrew@nicols.co.uk>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \core\router\route_loader
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core\router\route_loader::class)]
 final class route_loader_test extends route_testcase {
     /**
      * Ensure that the abstract loader implements the interface.
@@ -55,7 +57,13 @@ final class route_loader_test extends route_testcase {
                     $this->assertInstanceOf(\Slim\Interfaces\RouteInterface::class, $thisgroup);
                 }
             } else {
-                $this->assertInstanceOf(\Slim\Interfaces\RouteGroupInterface::class, $group);
+                Assert::assertThat(
+                    $group,
+                    Assert::logicalOr(
+                        new IsInstanceOf(\Slim\Interfaces\RouteGroupInterface::class),
+                        new IsInstanceOf(\Slim\Interfaces\RouteInterface::class),
+                    ),
+                );
             }
         }
 

@@ -39,8 +39,7 @@ Feature: We can change what we are viewing on the grader report
   @javascript
   Scenario: View and minimise the grader report containing hidden activities
     When I am on "Course 1" course homepage with editing mode on
-    And I open "Test assignment name 2" actions menu
-    And I choose "Hide" in the open action menu
+    And I set the "Test assignment name 2" activity visibility to "Hide on course page"
     And I am on "Course 1" course homepage with editing mode off
     And I navigate to "View > Grader report" in the course gradebook
     And I should see "Test assignment name 1" in the "user-grades" "table"
@@ -69,11 +68,10 @@ Feature: We can change what we are viewing on the grader report
       | -1-                | -2-                  | -3-       | -4-       | -5-       |
       | Student 1          | student1@example.com | 80        | 90        | 30        |
 
-  @javascript @skip_chrome_zerosize
+  @javascript
   Scenario: Minimise the grader report containing hidden activities without the 'moodle/grade:viewhidden' capability
     Given I am on "Course 1" course homepage with editing mode on
-    And I open "Test assignment name 2" actions menu
-    And I choose "Hide" in the open action menu
+    And I set the "Test assignment name 2" activity visibility to "Hide on course page"
     And the following "role capability" exists:
       | role                    | editingteacher |
       | moodle/grade:viewhidden | prevent        |

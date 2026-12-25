@@ -22,6 +22,7 @@ Feature: Glossary can be set to various display formats
       | Glossary 1 | Entry 1 | Entry 1 definition |
       | Glossary 1 | Entry 2 | Entry 2 definition |
 
+  @javascript @accessibility
   Scenario: Glossary display format is entry list style
     Given I am on the "Glossary 1" "glossary activity editing" page logged in as teacher1
     And I set the following fields to these values:
@@ -33,7 +34,9 @@ Feature: Glossary can be set to various display formats
     And I should not see "Entry 1 definition"
     And I should not see "Entry 2 definition"
     And ".entrylist" "css_element" should exist
+    And the "region-main" "region" should meet accessibility standards with "best-practice" extra tests
 
+  @javascript @accessibility
   Scenario: Glossary display format is FAQ-style
     Given I am on the "Glossary 1" "glossary activity editing" page logged in as teacher1
     And I set the following fields to these values:
@@ -44,8 +47,9 @@ Feature: Glossary can be set to various display formats
     Then I should see "Question:"
     And I should see "Answer:"
     And ".faq" "css_element" should exist
+    And the "region-main" "region" should meet accessibility standards with "best-practice" extra tests
 
-  @_file_upload @javascript
+  @_file_upload @javascript @accessibility
   Scenario: Glossary display format is full without author style
     Given I am on the "Glossary 1" "glossary activity editing" page logged in as teacher1
     And I set the following fields to these values:
@@ -65,8 +69,9 @@ Feature: Glossary can be set to various display formats
       | has mimetype | image/png |
     And I should not see "by Admin User"
     And ".fullwithoutauthor" "css_element" should exist
+    And the "region-main" "region" should meet accessibility standards with "best-practice" extra tests
 
-  @_file_upload @javascript
+  @_file_upload @javascript @accessibility
   Scenario: Glossary display format is encyclopedia style
     Given I am on the "Glossary 1" "glossary activity editing" page logged in as teacher1
     And I set the following fields to these values:
@@ -83,7 +88,9 @@ Feature: Glossary can be set to various display formats
     # In this format, the image element should be displayed.
     Then "//img[contains(@src, 'gd-logo.png')]" "xpath_element" should exist
     And ".encyclopedia" "css_element" should exist
+    And the "region-main" "region" should meet accessibility standards with "best-practice" extra tests
 
+  @javascript @accessibility
   Scenario Outline: Glossary display format can be set to dictionary, continuous and full with author
     Given I am on the "Glossary 1" "glossary activity editing" page logged in as teacher1
     # Assign the corresponding display format to glossary activity.
@@ -93,9 +100,38 @@ Feature: Glossary can be set to various display formats
     # Confirm that glossary format is the display format set in the previous step.
     Then I should <visibility> "by Admin User"
     And ".<display_format>" "css_element" should exist
+    And the "region-main" "region" should meet accessibility standards with "best-practice" extra tests
 
     Examples:
       | display_format | visibility |
       | dictionary     | not see    |
       | continuous     | not see    |
       | fullwithauthor | see        |
+
+  @javascript @accessibility
+  Scenario: Glossary display format admin edit page meets accessibility standards
+    Given I log in as "admin"
+    And I navigate to "Plugins > Activity modules > Glossary" in site administration
+    When I click on "Edit" "link" in the "Entry list" "table_row"
+    Then the "region-main" "region" should meet accessibility standards with "best-practice" extra tests
+
+  Scenario: Glossary display format admin edit page keeps the saved values
+    Given I log in as "admin"
+    And I navigate to "Plugins > Activity modules > Glossary" in site administration
+    And I click on "Edit" "link" in the "Entry list" "table_row"
+    And I set the following fields to these values:
+      | Default mode       | author                             |
+      | Default hook       | Not categorised                    |
+      | Default sort key   | Last name                          |
+      | Default sort order | descending                         |
+      | Visible tabs       | Browse by category, Browse by date |
+    And I press "Save changes"
+    When I click on "Edit" "link" in the "Entry list" "table_row"
+    # Unselected tabs must stay available as options so they can be re-selected later.
+    Then the following fields match these values:
+      | Default mode       | author                             |
+      | Default hook       | Not categorised                    |
+      | Default sort key   | Last name                          |
+      | Default sort order | descending                         |
+      | Visible tabs       | Browse by category, Browse by date |
+    And "Browse by Author" "option" should exist

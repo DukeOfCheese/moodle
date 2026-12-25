@@ -28,6 +28,10 @@ use restore_controller;
  * @copyright 2023 Ferran Recio <ferran@moodle.com>
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversMethod(\restore_section_structure_step::class, 'process_section')]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\restore_root_task::class, 'define_settings')]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\restore_load_included_files::class, 'process_file')]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\restore_module_structure_step::class, 'process_module')]
 final class restore_stepslib_test extends \advanced_testcase {
     /**
      * Setup to include all libraries.
@@ -107,8 +111,6 @@ final class restore_stepslib_test extends \advanced_testcase {
 
     /**
      * Test for delegate section behaviour.
-     *
-     * @covers \restore_section_structure_step::process_section
      */
     public function test_restore_section_structure_step(): void {
         global $DB;
@@ -149,9 +151,40 @@ final class restore_stepslib_test extends \advanced_testcase {
     }
 
     /**
+     * Test legacy AI action basenames are normalized when restoring a course module.
+     */
+    public function test_restore_module_normalizes_legacy_ai_actions(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course();
+        $forum = $this->getDataGenerator()->create_module('forum', ['course' => $course->id]);
+        $legacyactions = json_encode([
+            'generate_text' => 1,
+            'summarise_text' => 0,
+            \core_ai\aiactions\explain_text::class => 1,
+        ]);
+        $DB->set_field('course_modules', 'enabledaiactions', $legacyactions, ['id' => $forum->cmid]);
+
+        $backupid = $this->backup_course($course);
+        $newcourseid = $this->restore_replacing_content($backupid);
+
+        $moduleid = $DB->get_field('modules', 'id', ['name' => 'forum']);
+        $enabledaiactions = $DB->get_field('course_modules', 'enabledaiactions', [
+            'course' => $newcourseid,
+            'module' => $moduleid,
+        ]);
+        $this->assertEquals([
+            \core_ai\aiactions\explain_text::class => 1,
+            \core_ai\aiactions\generate_text::class => 1,
+            \core_ai\aiactions\summarise_text::class => 0,
+        ], json_decode($enabledaiactions, true));
+    }
+
+    /**
      * Tests the hooks for restore task  settings definition.
-     *
-     * @covers \restore_root_task::define_settings
      */
     public function test_restore_hook(): void {
         // Load the callback classes.
@@ -199,5 +232,56 @@ final class restore_stepslib_test extends \advanced_testcase {
         $this->assertNotEmpty($setting);
         $rc->execute_plan();
         $rc->destroy();
+    }
+
+    /**
+     * Data provider for contenthash values - invalid hashes are skipped, valid hashes proceed to processing.
+     *
+     * @return array
+     */
+    public static function contenthash_provider(): array {
+        return [
+            'Invalid - path traversal' => ['../../../../../../../../../../../../etc/passwd', false],
+            'Invalid - uppercase hex'  => ['DA39A3EE5E6B4B0D3255BFEF95601890AFD80709', false],
+            'Invalid - too short'      => ['da39a3ee5e6b4b0d3255bfef95601890afd807', false],
+            'Invalid - non-hex chars'  => ['zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz', false],
+            'Valid - lowercase sha1'   => ['da39a3ee5e6b4b0d3255bfef95601890afd80709', true],
+            'Empty - directory entry'  => ['', true],
+        ];
+    }
+
+    /**
+     * Test contenthash validation when restoring files.
+     *
+     * - Invalid contenthash values are rejected with a warning logged and processing stopped.
+     * - Valid contenthash values allow processing to continue.
+     *
+     * @param string $hash The contenthash value to validate.
+     * @param bool $isvalid Whether the hash is expected to pass validation.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('contenthash_provider')]
+    public function test_process_file_contenthash_validation(string $hash, bool $isvalid): void {
+        $step = $this->getMockBuilder(\restore_load_included_files::class)
+            ->setConstructorArgs(['test', null])
+            ->onlyMethods(['log'])
+            ->getMock();
+
+        if ($isvalid) {
+            // Valid hash: validation is skipped — no warning log should be emitted.
+            // Processing may throw due to the missing restore context; absorb it since
+            // only the log() assertion matters here.
+            $step->expects($this->never())->method('log');
+            try {
+                $step->process_file(['contenthash' => $hash]);
+            } catch (\Throwable $e) {
+                // Absorb any exception caused by missing restore context after validation passes.
+            }
+        } else {
+            // Invalid hash: a LOG_WARNING must be emitted before the early return.
+            $step->expects($this->once())
+                ->method('log')
+                ->with($this->stringContains('Skipping file with invalid contenthash during restore'), backup::LOG_WARNING);
+            $step->process_file(['contenthash' => $hash]);
+        }
     }
 }

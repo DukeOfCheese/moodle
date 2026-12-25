@@ -1,6 +1,8 @@
 // Old Moodle stuff from base theme.
 // Massive, needs broken up.
 @import "moodle/variables";
+// Must stay before the component partials, which use the dark-mode mixin to carry their own overrides.
+@import "moodle/colour-mode";
 @import "moodle/core";
 @import "moodle/action-menu";
 @import "moodle/icons";
@@ -26,6 +28,7 @@
 @import "moodle/reports";
 @import "moodle/backup-restore";
 @import "moodle/tables";
+@import "moodle/table-code";
 @import "moodle/buttons";
 @import "moodle/grade";
 @import "moodle/templates";
@@ -48,7 +51,8 @@
 @import "moodle/secondarynavigation";
 @import "moodle/tertiarynavigation";
 @import "moodle/process-monitor";
-@import "moodle/moodlenet";
 @import "moodle/dropdown";
 @import "moodle/deprecated";
 @import "moodle/task-indicator";
+// Must stay last so that the dark colour mode can override anything above it.
+@import "moodle/dark";

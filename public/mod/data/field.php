@@ -95,6 +95,7 @@ $actionbar = new \mod_data\output\action_bar($data->id, $PAGE->url);
 $PAGE->add_body_class('limitedwidth');
 $PAGE->set_heading($course->fullname);
 $PAGE->activityheader->disable();
+$PAGE->set_show_navigation_footer(false);
 
 // Fill in missing properties needed for updating of instance.
 $data->course     = $cm->course;
@@ -464,7 +465,7 @@ if (($mode == 'new') && (!empty($newtype))) { // Adding a new field.
 
     $options = array(0 => get_string('ascending', 'data'),
                      1 => get_string('descending', 'data'));
-    echo html_writer::label(get_string('sortby'), 'menudefaultsortdir', false, array('class' => 'accesshide'));
+    echo html_writer::label(get_string('sortby'), 'menudefaultsortdir', false, ['class' => 'visually-hidden']);
     echo html_writer::select($options, 'defaultsortdir', $data->defaultsortdir, false, ['class' => 'form-select']);
     echo '<input type="submit" class="btn btn-secondary" value="'.get_string('save', 'data').'" />';
     echo '</div>';

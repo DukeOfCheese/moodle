@@ -16,6 +16,8 @@
 
 namespace core\router;
 
+use core_cache\cache;
+use core\route\oauth2;
 use core\route\shortlink;
 use Slim\App;
 use Slim\Interfaces\RouteGroupInterface;
@@ -34,9 +36,11 @@ class route_loader extends abstract_route_loader implements route_loader_interfa
     public function configure_routes(App $app): array {
         return [
             route_loader_interface::ROUTE_GROUP_API => $this->configure_api_routes($app, route_loader_interface::ROUTE_GROUP_API),
+            route_loader_interface::ROUTE_GROUP_OAUTH2 => $this->configure_oauth2_auth($app),
             route_loader_interface::ROUTE_GROUP_PAGE => $this->configure_standard_routes($app),
             route_loader_interface::ROUTE_GROUP_SHIM => $this->configure_shim_routes($app),
             route_loader_interface::ROUTE_GROUP_SHORTLINK => $this->configure_shortlink_routes($app),
+            route_loader_interface::ROUTE_BATCH_API => $this->configure_batch_api_route($app),
         ];
     }
 
@@ -61,6 +65,21 @@ class route_loader extends abstract_route_loader implements route_loader_interfa
             $callable = [apidocs::class, 'openapi_docs'];
             $slimroute = $group->get('/openapi.json', $callable);
             $this->set_route_name_for_callable($slimroute, $callable);
+        });
+    }
+
+    /**
+     * Configure all OAuth2 authentication routes.
+     *
+     * @param App $app
+     * @return RouteGroupInterface
+     */
+    protected function configure_oauth2_auth(App $app): RouteGroupInterface {
+        return $app->group(self::ROUTE_GROUP_OAUTH2, function (RouteCollectorProxy $group): void {
+            foreach ($this->get_all_oauth2_authentication_routes() as $moodleroute) {
+                $slimroute = $group->map(...$moodleroute);
+                $this->set_route_name_for_callable($slimroute, $moodleroute['callable']);
+            }
         });
     }
 
@@ -119,7 +138,7 @@ class route_loader extends abstract_route_loader implements route_loader_interfa
      * @return array[]
      */
     protected function get_all_api_routes(): array {
-        $cache = \cache::make('core', 'routes');
+        $cache = cache::make('core', 'routes');
 
         if (!($routes = $cache->get('api_routes'))) {
             $routes = $this->get_all_routes_in_namespace(
@@ -134,6 +153,28 @@ class route_loader extends abstract_route_loader implements route_loader_interfa
     }
 
     /**
+     * Fetch all OAuth2 authentication routes.
+     *
+     * Note: This method caches results in MUC.
+     *
+     * @return array[]
+     */
+    protected function get_all_oauth2_authentication_routes(): array {
+        $cache = cache::make('core', 'routes');
+
+        if (!($cachedata = $cache->get('oauth2_auth_routes'))) {
+            $cachedata = $this->get_all_routes_in_class(
+                componentpath: '/',
+                classinfo: new \ReflectionClass(oauth2::class),
+            );
+
+            $cache->set('oauth2_auth_routes', $cachedata);
+        }
+
+        return $cachedata;
+    }
+
+    /**
      * Fetch all shimmed routes.
      *
      * Shimmed routes are routes that are not part of the standard route namespace but allow backwards compatibility with
@@ -144,7 +185,7 @@ class route_loader extends abstract_route_loader implements route_loader_interfa
      * @return array|bool|mixed
      */
     protected function get_all_shimmed_routes(): array {
-        $cache = \cache::make('core', 'routes');
+        $cache = cache::make('core', 'routes');
 
         if (!($cachedata = $cache->get('shimmed_routes'))) {
             $cachedata = $this->get_all_routes_in_namespace(
@@ -179,7 +220,7 @@ class route_loader extends abstract_route_loader implements route_loader_interfa
      * @return array[]
      */
     protected function get_all_standard_routes(): array {
-        $cache = \cache::make('core', 'routes');
+        $cache = cache::make('core', 'routes');
 
         if (!($cachedata = $cache->get('standard_routes'))) {
             $cachedata = $this->get_all_routes_in_namespace(
@@ -202,7 +243,7 @@ class route_loader extends abstract_route_loader implements route_loader_interfa
      * @return array[]
      */
     protected function get_all_shortlink_routes(): array {
-        $cache = \cache::make('core', 'routes');
+        $cache = cache::make('core', 'routes');
 
         if (!($cachedata = $cache->get('shortlink_routes'))) {
             $cachedata = $this->get_all_routes_in_class(

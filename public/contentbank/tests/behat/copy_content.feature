@@ -5,7 +5,9 @@ Feature: Copy content from the content bank
   I need to be able to copy any content from the content bank
 
   Background:
-    Given the following "contentbank content" exist:
+    Given the following config values are set as admin:
+      | enablemyhome | 1 |
+    And the following "contentbank content" exist:
       | contextlevel | reference | contenttype       | user    | contentname      | filepath                                |
       | System       |           | contenttype_h5p   | admin   | content2copy.h5p | /h5p/tests/fixtures/filltheblanks.h5p   |
     And I log in as "admin"
@@ -37,7 +39,7 @@ Feature: Copy content from the content bank
     And I click on "Save changes" "button"
     Then I should see "Fill the blanks copy 1"
     And I click on "Edit" "link"
-    And I switch to "h5p-editor-iframe" class iframe
+    And I wait until "h5p-editor-iframe" iframe is interactable and switch to it
     Then the field "Title" matches value "Geography"
 
   Scenario: Users without the required capability cannot copy content

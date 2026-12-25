@@ -25,8 +25,8 @@ use Psr\Http\Message\ResponseInterface;
  * @package    core
  * @copyright  Andrew Lyons <andrew@nicols.co.uk>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \core\router\apidocs
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core\router\apidocs::class)]
 final class apidocs_test extends \advanced_testcase {
     public function test_openapi_docs(): void {
         $apidocs = new apidocs();
@@ -36,5 +36,25 @@ final class apidocs_test extends \advanced_testcase {
 
         $this->assertTrue($result->hasHeader('Content-Type'));
         $this->assertEquals(['application/json'], $result->getHeader('Content-Type'));
+
+        $schema = json_decode((string) $result->getBody());
+        $operationids = [];
+        foreach ($schema->paths as $path => $methods) {
+            foreach ($methods as $method => $operation) {
+                $this->assertNotEmpty($operation->operationId, "Missing operationId for {$method} {$path}");
+                $this->assertArrayNotHasKey($operation->operationId, $operationids);
+                $operationids[$operation->operationId] = true;
+            }
+        }
+
+        $this->assertSame('coreUserUsersListUsers', $schema->paths->{'/user/users'}->get->operationId);
+        $this->assertSame(
+            'coreUserPreferencesGetPreferencesWithUserAndPreference',
+            $schema->paths->{'/user/{user}/preferences/{preference}'}->get->operationId,
+        );
+        $this->assertSame(
+            'coreUserPreferencesGetPreferencesWithUser',
+            $schema->paths->{'/user/{user}/preferences'}->get->operationId,
+        );
     }
 }

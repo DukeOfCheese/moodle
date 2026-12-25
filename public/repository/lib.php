@@ -1658,7 +1658,7 @@ abstract class repository implements cacheable_object {
         if (empty($filename)) {
             $filename = 'file';
         }
-        return sprintf('%s/%s', make_request_directory(), $filename);
+        return sprintf('%s/%s', make_request_directory(), clean_param($filename, PARAM_FILE));
     }
 
     /**
@@ -2503,7 +2503,7 @@ abstract class repository implements cacheable_object {
         if ($file = $fs->get_file($user_context->id, 'user', 'draft', $itemid, $filepath, $filename)) {
             if ($tempfile = $fs->get_file($user_context->id, 'user', 'draft', $itemid, $newfilepath, $newfilename)) {
                 // Remember original file source field.
-                $source = @unserialize($file->get_source());
+                $source = unserialize_object((string) $file->get_source());
                 // Remember the original sortorder.
                 $sortorder = $file->get_sortorder();
                 if ($tempfile->is_external_file()) {
@@ -2518,9 +2518,7 @@ abstract class repository implements cacheable_object {
                 $newfile = $fs->create_file_from_storedfile(array('filepath'=>$filepath, 'filename'=>$filename), $tempfile);
                 // Preserve original file location (stored in source field) for handling references
                 if (isset($source->original)) {
-                    if (!($newfilesource = @unserialize($newfile->get_source()))) {
-                        $newfilesource = new stdClass();
-                    }
+                    $newfilesource = unserialize_object((string) $newfile->get_source());
                     $newfilesource->original = $source->original;
                     $newfile->set_source(serialize($newfilesource));
                 }
@@ -2554,6 +2552,9 @@ abstract class repository implements cacheable_object {
         $usercontext = context_user::instance($USER->id);
         // make sure filename and filepath are present in $updatedata
         $updatedata = $updatedata + array('filepath' => $filepath, 'filename' => $filename);
+        if (core_text::strlen($updatedata['filename']) > file_storage::MAX_FILENAME_LENGTH) {
+            throw new moodle_exception('filenametoolong', 'repository', '', file_storage::MAX_FILENAME_LENGTH);
+        }
         $filemodified = false;
         if (!$file = $fs->get_file($usercontext->id, 'user', 'draft', $draftid, $filepath, $filename)) {
             if ($filename === '.') {
@@ -2569,10 +2570,14 @@ abstract class repository implements cacheable_object {
                 if ($fs->file_exists($usercontext->id, 'user', 'draft', $draftid, $updatedata['filepath'], $updatedata['filename'])) {
                     throw new moodle_exception('fileexists', 'repository');
                 }
-                if (($filesource = @unserialize($file->get_source())) && isset($filesource->original)) {
+
+                // Unset original so the references are not shown any more.
+                $filesource = unserialize_object((string) $file->get_source());
+                if (isset($filesource->original)) {
                     unset($filesource->original);
                     $file->set_source(serialize($filesource));
                 }
+
                 $file->rename($updatedata['filepath'], $updatedata['filename']);
                 // timemodified is updated only when file is renamed and not updated when file is moved.
                 $filemodified = $filemodified || ($updatedata['filename'] !== $filename);
@@ -2615,11 +2620,14 @@ abstract class repository implements cacheable_object {
             foreach ($files as $f) {
                 if (preg_match("|^$xfilepath|", $f->get_filepath())) {
                     $path = preg_replace("|^$xfilepath|", $updatedata['filepath'], $f->get_filepath());
-                    if (($filesource = @unserialize($f->get_source())) && isset($filesource->original)) {
-                        // unset original so the references are not shown any more
+
+                    // Unset original so the references are not shown any more.
+                    $filesource = unserialize_object((string) $f->get_source());
+                    if (isset($filesource->original)) {
                         unset($filesource->original);
                         $f->set_source(serialize($filesource));
                     }
+
                     $f->rename($path, $f->get_filename());
                     if ($filemodified && $f->get_filepath() === $updatedata['filepath'] && $f->get_filename() === $filename) {
                         $f->set_timemodified(time());
@@ -3279,15 +3287,25 @@ function repository_download_selected_files($context, string $component, string 
         $filepath = file_correct_filepath($filepath);
 
         $storedfile = $fs->get_file($context->id, $component, $filearea, $itemid, $filepath, $filename);
-        // If it is empty we are downloading a directory.
-        $archivefile = $storedfile->get_filename();
+        // Skip files or directories that do not exist, e.g. when the draft area is empty.
+        if (!$storedfile) {
+            continue;
+        }
         if (!$filename || $filename == '.' ) {
             $foldername = explode('/', trim($filepath, '/'));
             $folder = trim(array_pop($foldername), '/');
             $archivefile = $folder ?? '/';
+        } else {
+            $archivefile = $storedfile->get_filename();
         }
 
         $filestoarchive[$archivefile] = $storedfile;
+    }
+
+    // If there are no files to archive (e.g. the draft area is empty), return false so the
+    // caller can notify the user that there is nothing to download.
+    if (empty($filestoarchive)) {
+        return false;
     }
     $zippedfile = get_string('files') . '.zip';
     if ($zipper->archive_to_storage(

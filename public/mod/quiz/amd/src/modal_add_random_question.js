@@ -29,6 +29,7 @@ import * as Templates from 'core/templates';
 import * as FormChangeChecker from 'core_form/changechecker';
 import {call as fetchMany} from 'core/ajax';
 import Pending from 'core/pending';
+import BankSwitcher from 'core_question/bank_switcher';
 
 const SELECTORS = {
     ANCHOR: 'a[href]',
@@ -70,6 +71,7 @@ export default class ModalAddRandomQuestion extends Modal {
      * @param  {string} returnUrl URL to return to after form submission.
      * @param  {Number} quizCmId Current quiz course module id.
      * @param  {boolean} showNewCategory Display the New category tab when selecting random questions.
+     * @param  {Number} courseId Current course id, required for switching banks.
      */
     static init(
         contextId,
@@ -77,7 +79,8 @@ export default class ModalAddRandomQuestion extends Modal {
         category,
         returnUrl,
         quizCmId,
-        showNewCategory = true
+        showNewCategory = true,
+        courseId,
     ) {
         const selector = '.menu [data-action="addarandomquestion"], [data-action="editrandomquestion"]';
         document.addEventListener('click', (e) => {
@@ -104,6 +107,7 @@ export default class ModalAddRandomQuestion extends Modal {
                 templateContext: {
                     hidden: showNewCategory,
                 },
+                courseId,
             });
         });
     }
@@ -131,6 +135,7 @@ export default class ModalAddRandomQuestion extends Modal {
         this.showNewCategory = modalConfig.showNewCategory;
         this.setSlotId(modalConfig.slotId ?? 0);
         this.setSavedFilterCondition(modalConfig.savedFilterCondition ?? null);
+        this.setCourseId(modalConfig.courseId);
 
         super.configure(modalConfig);
     }
@@ -207,6 +212,24 @@ export default class ModalAddRandomQuestion extends Modal {
     }
 
     /**
+     * Store the ID of the current course
+     *
+     * @param {Number} courseId
+     */
+    setCourseId(courseId) {
+        this.courseId = courseId;
+    }
+
+    /**
+     * Get the current course ID.
+     *
+     * @return {Number}
+     */
+    getCourseId() {
+        return this.courseId;
+    }
+
+    /**
      * Store the current filterCondition JSON string.
      *
      * @param {String} filterCondition
@@ -274,6 +297,22 @@ export default class ModalAddRandomQuestion extends Modal {
         cancelButton.clone().appendTo(tabFooters);
     }
 
+    loadFormFragment(bankcmid, savedfiltercondition) {
+        return Fragment.loadFragment(
+            'mod_quiz',
+            'add_random_question_form',
+            this.getContextId(),
+            {
+                addonpage: this.getAddOnPageId() ?? null,
+                returnurl: this.getReturnUrl(),
+                quizcmid: this.quizCmId,
+                bankcmid,
+                slotid: this.getSlotId(),
+                savedfiltercondition,
+            }
+        ).then((html, js) => ({html, js}));
+    }
+
     /**
      * Load the add random question form in a fragement and perform some transformation
      * on the HTML to convert it into tabs for rendering in the modal.
@@ -283,26 +322,24 @@ export default class ModalAddRandomQuestion extends Modal {
      */
     loadForm() {
         const addonpage = this.getAddOnPageId();
-        const returnurl = this.getReturnUrl();
         const quizcmid = this.quizCmId;
-        const bankcmid = this.bankCmId;
+        const lastBankCmid = window.sessionStorage.getItem('lastBankCmid');
         const savedfiltercondition = this.getSavedFilterCondition();
         this.setSavedFilterCondition(null);
 
-        return Fragment.loadFragment(
-            'mod_quiz',
-            'add_random_question_form',
-            this.getContextId(),
-            {
-                addonpage: addonpage ?? null,
-                returnurl,
-                quizcmid,
-                bankcmid,
-                slotid: this.getSlotId(),
-                savedfiltercondition,
-            }
-        )
-            .then((html, js) => {
+        let bankcmid = lastBankCmid ? lastBankCmid : this.bankCmId;
+        const fragmentPromise = this.loadFormFragment(bankcmid, savedfiltercondition)
+            .catch((ex) => {
+                if (lastBankCmid && (ex.errorcode === 'nopermissions' || ex.errorcode === 'invalidcoursemodule')) {
+                    // The user has lost access to their last accessed bank, try again with the current bank.
+                    bankcmid = this.bankCmId;
+                    return this.loadFormFragment(bankcmid, savedfiltercondition);
+                }
+                throw ex;
+            });
+
+        fragmentPromise
+            .then(({html, js}) => {
                 const form = $(html);
                 if (!this.getSlotId()) {
                     const existingCategoryTabContent = form.find(SELECTORS.EXISTING_CATEGORY_TAB);
@@ -366,61 +403,22 @@ export default class ModalAddRandomQuestion extends Modal {
                     }
                 });
 
+                const switcher = new BankSwitcher();
                 this.getModal().on('click', SELECTORS.SWITCH_TO_OTHER_BANK, () => {
                     this.setSavedFilterCondition(
                         document.querySelector(SELECTORS.FILTER_CONDITION_ELEMENT).dataset?.filtercondition
                     );
-                    this.handleSwitchBankContentReload(SELECTORS.BANK_SEARCH)
-                        .then(function(ModalQuizQuestionBank) {
-                            $(SELECTORS.BANK_SEARCH)?.on('change', (e) => {
-                                const bankCmId = $(e.currentTarget).val();
-                                // Have to recreate the modal as we have already used the body for the switch bank content.
-                                if (bankCmId > 0) {
-                                    ModalAddRandomQuestion.create({
-                                        'contextId': ModalQuizQuestionBank.getContextId(),
-                                        'bankCmId': bankCmId,
-                                        'category': ModalQuizQuestionBank.getCategory(),
-                                        'returnUrl': ModalQuizQuestionBank.getReturnUrl(),
-                                        'quizCmId': ModalQuizQuestionBank.quizCmId,
-                                        'title': ModalQuizQuestionBank.originalTitle,
-                                        'addOnPage': ModalQuizQuestionBank.getAddOnPageId(),
-                                        'templateContext': {hidden: ModalQuizQuestionBank.showNewCategory},
-                                        'showNewCategory': ModalQuizQuestionBank.showNewCategory,
-                                        'slotId': ModalQuizQuestionBank.getSlotId(),
-                                    })
-                                    .then(ModalQuizQuestionBank.destroy())
-                                    .catch(Notification.exception);
-                                }
-                            });
-                            return ModalQuizQuestionBank;
-                        });
+                    try {
+                        switcher.show(this, this.courseId, this.getContextId(), this.bankCmId, this.quizCmId);
+                    } catch (ex) {
+                        Notification.exception(ex);
+                    }
                 });
-
-                this.getModal().on('click', SELECTORS.GO_BACK_BUTTON, (e) => {
-                    const anchorElement = $(e.currentTarget);
-                    // Have to recreate the modal as we have already used the body for the switch bank content.
-                    ModalAddRandomQuestion.create({
-                        'contextId': this.getContextId(),
-                        'bankCmId': anchorElement.attr('value'),
-                        'category': this.getCategory(),
-                        'returnUrl': this.getReturnUrl(),
-                        'quizCmId': this.quizCmId,
-                        'title': this.originalTitle,
-                        'addOnPage': this.getAddOnPageId(),
-                        'templateContext': {hidden: this.showNewCategory},
-                        'showNewCategory': this.showNewCategory,
-                        'savedFilterCondition': this.getSavedFilterCondition(),
-                        'slotId': this.getSlotId(),
-                    }).then(this.destroy()).catch(Notification.exception);
-                });
-
-                this.getModal().on('click', SELECTORS.ANCHOR, (e) => {
-                    const anchorElement = $(e.currentTarget);
-                    // Have to recreate the modal as we have already used the body for the switch bank content.
-                    if (anchorElement.closest('a[' + SELECTORS.NEW_BANKMOD_ID + ']').length) {
-                        ModalAddRandomQuestion.create({
+                this.getModal().get(0).addEventListener('bankSwitched', async(e) => {
+                    if (e.detail.cmid > 0) {
+                        const modalConfig = {
                             'contextId': this.getContextId(),
-                            'bankCmId': anchorElement.attr(SELECTORS.NEW_BANKMOD_ID),
+                            'bankCmId': e.detail.cmid,
                             'category': this.getCategory(),
                             'returnUrl': this.getReturnUrl(),
                             'quizCmId': this.quizCmId,
@@ -429,7 +427,20 @@ export default class ModalAddRandomQuestion extends Modal {
                             'templateContext': {hidden: this.showNewCategory},
                             'showNewCategory': this.showNewCategory,
                             'slotId': this.getSlotId(),
-                        }).then(this.destroy()).catch(Notification.exception);
+                            'courseId': this.getCourseId(),
+                        };
+                        if (e.detail.cmid === bankcmid) {
+                            // We're displaying the same bank as before, keep the current filters.
+                            modalConfig.savedFilterCondition = this.getSavedFilterCondition();
+                        } else {
+                            window.sessionStorage.setItem('lastBankCmid', e.detail.cmid);
+                        }
+                        try {
+                            await ModalAddRandomQuestion.create(modalConfig);
+                            this.destroy();
+                        } catch (ex) {
+                            await Notification.exception(ex);
+                        }
                     }
                 });
             })

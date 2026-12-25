@@ -88,6 +88,10 @@ class discussion extends exporter {
             ],
             'times' => [
                 'type' => [
+                    'created' => [
+                        'optional' => true,
+                        'type' => PARAM_INT,
+                    ],
                     'modified' => ['type' => PARAM_INT],
                     'start' => ['type' => PARAM_INT],
                     'end' => ['type' => PARAM_INT],
@@ -174,14 +178,14 @@ class discussion extends exporter {
             // or if it's been deleted and the discussion record hasn't been updated.
             if ($group) {
                 $groupdata = [
-                    'name' => format_string($group->name, true, ['context' => $this->related['context']]),
+                    'name' => clean_string(format_string($group->name, true, ['context' => $this->related['context']])),
                     'urls' => [],
                 ];
 
                 // If not hiding the group picture, and the group has a picture then use it. Fallback to generic group image.
                 if ($url = get_group_picture_url($group, $forum->get_course_id(), true)) {
 
-                    $groupdata['urls']['picture'] = $url;
+                    $groupdata['urls']['picture'] = $url->out(false);
                 } else {
                     $groupdata['urls']['picture'] = $output->image_url('g/g1')->out(false);
                 }
@@ -190,7 +194,7 @@ class discussion extends exporter {
                     $groupdata['urls']['userlist'] = (new \moodle_url('/user/index.php', [
                         'id' => $forum->get_course_id(),
                         'group' => $group->id,
-                    ]));
+                    ]))->out(false);
                 }
             }
         }

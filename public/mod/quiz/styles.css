@@ -162,7 +162,7 @@
 .path-mod-quiz .qnbutton.notyetanswered,
 .path-mod-quiz .qnbutton.requiresgrading,
 .path-mod-quiz .qnbutton.invalidanswer {
-    background-color: white;
+    background-color: var(--bs-white);
 }
 
 .path-mod-quiz .qnbutton.correct {
@@ -189,6 +189,17 @@
 .path-mod-quiz .qnbutton.notanswered .trafficlight,
 .path-mod-quiz .qnbutton.incorrect .trafficlight {
     border-top: 3px solid #800;
+}
+
+.path-mod-quiz .initialsdropdown {
+    width: 460px;
+}
+
+.path-mod-quiz .usersearchdropdown {
+    max-height: 400px;
+    width: 300px;
+    pointer-events: all;
+    padding: 0;
 }
 
 .path-mod-quiz .othernav {
@@ -309,7 +320,7 @@ body.path-mod-quiz table tbody tr.gradedattempt > td.sticky-column {
 body.path-mod-quiz table tbody tr > td.sticky-column,
 body.path-mod-quiz table thead tr > th.sticky-column,
 body.path-mod-quiz table tbody tr:not(.gradedattempt):hover td.sticky-column {
-    background-color: #fff;
+    background-color: var(--bs-white);
 }
 
 /** Mod quiz summary **/
@@ -342,13 +353,13 @@ table.quizreviewsummary th.cell {
     font-weight: bold;
     text-align: right;
     width: 10em;
-    background: #f0f0f0;
+    background: var(--bs-secondary-bg);
 }
 
 table.quizreviewsummary td.cell {
     padding: 1px 1em 1px 0.5em;
     text-align: left;
-    background: #fafafa;
+    background: var(--bs-tertiary-bg);
 }
 
 /** Mod quiz make comment or override grade popup. **/
@@ -542,6 +553,8 @@ table.quizreviewsummary td.cell {
     text-align: center;
     margin: 0.1em 0.5em;
     display: inline-block;
+    background-color: var(--mds-bg-surface-strong);
+    min-width: 2em;
 }
 #page-mod-quiz-edit li.section .slotnumber.shuffled {
     display: none;
@@ -569,7 +582,7 @@ table.quizreviewsummary td.cell {
 
 #page-mod-quiz-edit .section-heading .instancesectioncontainer h3 {
     display: inline;
-    color: #555;
+    color: var(--bs-gray-700);
 }
 
 #page-mod-quiz-edit .section-heading .editing_section,
@@ -615,7 +628,7 @@ table.quizreviewsummary td.cell {
 
 #page-mod-quiz-edit ul.section {
     margin: 0;
-    padding: 0 20px;
+    padding: 0 38px;
 }
 
 #page-mod-quiz-edit ul.slots {
@@ -628,7 +641,7 @@ table.quizreviewsummary td.cell {
 }
 
 #page-mod-quiz-edit ul.slots li.section .content {
-    background-color: #fafafa;
+    background-color: var(--bs-tertiary-bg);
     padding: 1px 0;
 }
 
@@ -664,7 +677,7 @@ table.quizreviewsummary td.cell {
 }
 
 #page-mod-quiz-edit ul.slots li.section li.activity .instancemaxmarkcontainer {
-    background: white;
+    background: var(--bs-white);
     padding: 0.5em 0 0.5em 0.1em;
     margin: 2px;
 }
@@ -688,8 +701,11 @@ table.quizreviewsummary td.cell {
 
 #page-mod-quiz-edit ul.slots li.section li.activity .page_split_join_wrapper {
     position: absolute;
-    left: -20px;
-    bottom: -11px;
+    left: -38px;
+    bottom: -18px;
+    .icon {
+        width: auto;
+    }
 }
 
 #page-mod-quiz-edit ul.slots li.section li.activity .instancemaxmark.decimalplaces_0 {
@@ -742,8 +758,8 @@ table.quizreviewsummary td.cell {
 
 #page-mod-quiz-edit ul.slots li.section li.activity .question_dependency_wrapper {
     position: absolute;
-    top: -1em;
-    right: -20px;
+    top: -1.25em;
+    right: -38px;
 }
 
 #page-mod-quiz-edit ul.slots li.section li.activity .question_dependency_wrapper.question_dependency_cannot_depend {
@@ -784,13 +800,13 @@ table.quizreviewsummary td.cell {
 #page-mod-quiz-edit .question-bank-table .questionname,
 #page-mod-quiz-edit ul.slots li.activity div.activityinstance .questionname {
     font-weight: bold;
-    color: #555;
+    color: var(--bs-gray-700);
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
 #page-mod-quiz-edit ul.slots li.activity div.activityinstance .questiontext {
-    color: #555;
+    color: var(--bs-gray-700);
 }
 
 #page-mod-quiz-edit .sharedbank .badge {
@@ -955,7 +971,7 @@ table.quizreviewsummary td.cell {
     bottom: 0;
     left: 0;
     right: 0;
-    background: #fff;
+    background: var(--bs-white);
     text-align: center;
     opacity: 0.5;
     padding-top: 50px;
@@ -1024,7 +1040,7 @@ table.quizreviewsummary td.cell {
 .questionbank .categorysortopotionscontainer,
 .questionbank .categorypagingbarcontainer,
 .questionbank .categoryselectallcontainer {
-    background-color: #fff;
+    background-color: var(--bs-white);
 }
 
 /* Bulk edit actions */
@@ -1090,7 +1106,7 @@ table.quizreviewsummary td.cell {
 
 #page-mod-quiz-edit .inplaceeditable {
     box-sizing: border-box;
-    background: #fdfdfe;
+    background: var(--mds-bg-surface-default);
     display: inline-block;
     margin: 2px;
     padding: 0.5em 0 0.5em 0.1em;
@@ -1104,23 +1120,23 @@ table.quizreviewsummary td.cell {
     text-align: right;
 }
 #page-mod-quiz-editgrading .inplaceeditable .quickeditlink {
-    color: var(--bs-primary);
+    color: var(--mds-text-link-primary-default);
 }
 #page-mod-quiz-edit .inplaceeditable .quickeditlink {
-    color: var(--bs-primary);
+    color: var(--mds-text-link-primary-default);
     text-decoration: none;
     background-color: transparent;
     padding-left: 1px;
     margin: 0;
 }
 #page-mod-quiz-edit .quickeditlink .aalink {
-    color: var(--bs-primary);
+    color: var(--mds-text-link-primary-default);
     text-align: right;
     width: 10px;
     margin: 2px;
 }
 #page-mod-quiz-edit .quickedition {
-    color: var(--bs-primary);
+    color: var(--mds-text-link-primary-default);
     text-align: right;
     width: 10px;
     margin: 2px;

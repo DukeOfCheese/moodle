@@ -21,7 +21,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import Popover from './bootstrap/popover';
+import {Popover} from './bootstrap';
 
 const SELECTORS = {
     FOOTERCONTAINER: '[data-region="footer-container-popover"]',
@@ -40,6 +40,7 @@ export const init = () => {
     new Popover(footerButton, {
         content: getFooterContent,
         container: container,
+        sanitize: false,
         html: true,
         placement: 'top',
         fallbackPlacements: ['bottom'],

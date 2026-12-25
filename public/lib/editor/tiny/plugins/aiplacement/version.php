@@ -25,10 +25,9 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'tiny_aiplacement';
-$plugin->version = 2025100600;
-$plugin->requires = 2025092600;
+$plugin->version = 2026100500;
+$plugin->requires = 2026100200;
 $plugin->maturity = MATURITY_STABLE;
 $plugin->dependencies = [
-    'aiplacement_editor' => 2025092600,
-    'tiny_media' => 2025092600,
+    'tiny_media' => 2026100200,
 ];

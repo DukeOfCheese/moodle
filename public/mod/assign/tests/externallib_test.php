@@ -39,6 +39,10 @@ require_once(__DIR__ . '/fixtures/testable_assign.php');
  * @copyright 2012 Paul Charsley
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversMethod(\mod_assign_external::class, 'get_assignments')]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\mod_assign_external::class, 'get_submission_status')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('get_participant')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('list_participants')]
 final class externallib_test extends \mod_assign\externallib_advanced_testcase {
 
     /**
@@ -244,6 +248,8 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
         $assignment = $course['assignments'][0];
         $this->assertEquals($assign1->id, $assignment['id']);
         $this->assertEquals($course1->id, $assignment['course']);
+        $this->assertArrayHasKey('coursemodule', $assignment);
+        $this->assertEquals($assign1->cmid, $assignment['coursemodule']);
         $this->assertEquals('English', $assignment['name']);
         $this->assertStringContainsString('the assignment intro text here', $assignment['intro']);
         $this->assertNotEmpty($assignment['configs']);
@@ -333,6 +339,58 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
     }
 
     /**
+     * Test that get_assignments returns the effective override-adjusted dates for a student with an override,
+     * not the assignment's default dates.
+     */
+    public function test_get_assignments_with_override(): void {
+        global $DB;
+
+        $this->resetAfterTest(true);
+
+        $course = self::getDataGenerator()->create_course();
+        $now = time();
+        $assign = self::getDataGenerator()->create_module('assign', [
+            'course' => $course->id,
+            'duedate' => $now + DAYSECS,
+            'cutoffdate' => $now + (2 * DAYSECS),
+            'allowsubmissionsfromdate' => $now,
+        ]);
+
+        $student = self::getDataGenerator()->create_user();
+        $studentrole = $DB->get_record('role', ['shortname' => 'student']);
+        self::getDataGenerator()->enrol_user($student->id, $course->id, $studentrole->id);
+
+        // Give this student a personal override extending their dates and time limit.
+        $override = new \stdClass();
+        $override->assignid = $assign->id;
+        $override->userid = $student->id;
+        $override->duedate = $now + (10 * DAYSECS);
+        $override->cutoffdate = $now + (11 * DAYSECS);
+        $override->allowsubmissionsfromdate = $now + (5 * DAYSECS);
+        $override->timelimit = 3600;
+        $DB->insert_record('assign_overrides', $override);
+
+        $this->setUser($student);
+
+        $result = mod_assign_external::get_assignments([$course->id]);
+        $result = external_api::clean_returnvalue(mod_assign_external::get_assignments_returns(), $result);
+
+        $this->assertCount(0, $result['warnings']);
+        $this->assertCount(1, $result['courses']);
+        $assignment = $result['courses'][0]['assignments'][0];
+
+        // The webservice must return this student's overridden dates and time limit, not the assignment defaults.
+        $this->assertEquals($override->duedate, $assignment['duedate']);
+        $this->assertEquals($override->cutoffdate, $assignment['cutoffdate']);
+        $this->assertEquals($override->allowsubmissionsfromdate, $assignment['allowsubmissionsfromdate']);
+        $this->assertEquals($override->timelimit, $assignment['timelimit']);
+        $this->assertNotEquals($assign->duedate, $assignment['duedate']);
+        $this->assertNotEquals($assign->cutoffdate, $assignment['cutoffdate']);
+        $this->assertNotEquals($assign->allowsubmissionsfromdate, $assignment['allowsubmissionsfromdate']);
+        $this->assertNotEquals(0, $assignment['timelimit']);
+    }
+
+    /**
      * Test get_assignments with submissionstatement.
      */
     public function test_get_assignments_with_submissionstatement(): void {
@@ -390,8 +448,6 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
 
     /**
      * Test that get_assignments does not return intro attachments if submissionattachments enabled and there is no open submission.
-     *
-     * @covers \mod_assign_external::get_assignments
      */
     public function test_get_assignments_when_submissionattachments_is_enabled(): void {
         global $DB;
@@ -735,7 +791,6 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
         $userflag->mailed = 0;
         $userflag->extensionduedate = 0;
         $userflag->workflowstate = 'inmarking';
-        $userflag->allocatedmarker = $USER->id;
 
         $DB->insert_record('assign_user_flags', $userflag);
 
@@ -757,7 +812,6 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
         $this->assertEquals(0, $userflag['mailed']);
         $this->assertEquals(0, $userflag['extensionduedate']);
         $this->assertEquals('inmarking', $userflag['workflowstate']);
-        $this->assertEquals($USER->id, $userflag['allocatedmarker']);
     }
 
     /**
@@ -1497,6 +1551,115 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
     }
 
     /**
+     * Create an assignment using multiple markers and a rubric, with matching advanced grading data.
+     * The current user is set to the teacher.
+     *
+     * @return array The assignment instance, a teacher, two students, feedback plugin data and advanced grading data
+     */
+    private function create_multiple_marker_rubric_assignment(): array {
+        $course = $this->getDataGenerator()->create_course();
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $student1 = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $student2 = $this->getDataGenerator()->create_and_enrol($course, 'student');
+
+        $instance = $this->getDataGenerator()->create_module('assign', [
+            'course' => $course->id,
+            'assignfeedback_file_enabled' => 0,
+            'assignfeedback_comments_enabled' => 0,
+            'markingworkflow' => 1,
+            'markingallocation' => 1,
+            'markercount' => 2,
+            'advancedgradingmethod_submissions' => 'rubric',
+        ]);
+        $context = \context_module::instance($instance->cmid);
+
+        // Rubric creation must be run as a user.
+        $this->setUser($teacher);
+        $rubricgenerator = $this->getDataGenerator()->get_plugin_generator('gradingform_rubric');
+        $controller = $rubricgenerator->get_test_rubric($context, 'mod_assign', 'submissions');
+        ['criterion' => $criterion, 'level' => $level] = $rubricgenerator->get_level_and_criterion_for_values(
+            $controller,
+            'Spelling is important',
+            2,
+        );
+        $filling = [
+            'criterionid' => $criterion->id,
+            'levelid' => $level->id,
+            'remark' => '',
+            'remarkformat' => FORMAT_PLAIN,
+        ];
+        $advancedgradingdata = [
+            'rubric' => [
+                'criteria' => [
+                    ['criterionid' => $criterion->id, 'fillings' => [$filling]],
+                ],
+            ],
+        ];
+
+        $plugindata = [
+            'files_filemanager' => 0,
+            'assignfeedbackcomments_editor' => ['text' => '', 'format' => FORMAT_HTML],
+        ];
+
+        return [$instance, $teacher, $student1, $student2, $plugindata, $advancedgradingdata];
+    }
+
+    /**
+     * Test that save_grade rejects advanced grading data when multiple markers are used.
+     */
+    public function test_save_grade_with_advanced_grading_and_multiple_markers(): void {
+        $this->resetAfterTest();
+        [$instance, , $student, , $plugindata, $advancedgradingdata] =
+            $this->create_multiple_marker_rubric_assignment();
+
+        $this->expectException(\invalid_parameter_exception::class);
+        mod_assign_external::save_grade(
+            $instance->id,
+            $student->id,
+            0,
+            -1,
+            false,
+            '',
+            false,
+            $plugindata,
+            $advancedgradingdata,
+        );
+    }
+
+    /**
+     * Test that save_grades rejects advanced grading data when multiple markers are used, without saving any grades.
+     */
+    public function test_save_grades_with_advanced_grading_and_multiple_markers(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        [$instance, , $student1, $student2, $plugindata, $advancedgradingdata] =
+            $this->create_multiple_marker_rubric_assignment();
+
+        $grades = [];
+        foreach ([$student1, $student2] as $student) {
+            $grades[] = [
+                'userid' => $student->id,
+                'grade' => 50,
+                'attemptnumber' => -1,
+                'addattempt' => false,
+                'workflowstate' => '',
+                'plugindata' => $plugindata,
+            ];
+        }
+        // Only the second grade has advanced grading data, so the first must not be saved either.
+        $grades[1]['advancedgradingdata'] = $advancedgradingdata;
+
+        try {
+            mod_assign_external::save_grades($instance->id, false, $grades);
+            $this->fail('Expected an invalid_parameter_exception');
+        } catch (\invalid_parameter_exception $e) {
+            $this->assertStringContainsString('multiple markers', $e->debuginfo);
+        }
+        $this->assertFalse($DB->record_exists('assign_grades', ['assignment' => $instance->id]));
+    }
+
+    /**
      * Test save grades for a team submission
      */
     public function test_save_grades_with_group_submission(): void {
@@ -1742,7 +1905,6 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
         $userflags = array();
         $userflag['userid'] = $student->id;
         $userflag['workflowstate'] = 'inmarking';
-        $userflag['allocatedmarker'] = $USER->id;
         $userflags = array($userflag);
 
         $createduserflags = mod_assign_external::set_user_flags($assign->id, $userflags);
@@ -1759,7 +1921,6 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
         $this->assertEquals(2, $createduserflag->mailed);
         $this->assertEquals(0, $createduserflag->extensionduedate);
         $this->assertEquals('inmarking', $createduserflag->workflowstate);
-        $this->assertEquals($USER->id, $createduserflag->allocatedmarker);
 
         // Create update data.
         $userflags = array();
@@ -1781,7 +1942,6 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
         $this->assertEquals(2, $updateduserflag->mailed);
         $this->assertEquals(0, $updateduserflag->extensionduedate);
         $this->assertEquals('readyforreview', $updateduserflag->workflowstate);
-        $this->assertEquals($USER->id, $updateduserflag->allocatedmarker);
     }
 
     /**
@@ -2357,6 +2517,158 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
 
         // Test assignment data.
         $this->assertEquals(['attachments' => ['intro' => []]], $result['assignmentdata']);
+
+        // A single-marker assignment has nothing to report in markerfeedback.
+        $this->assertArrayNotHasKey('markerfeedback', $result['feedback']);
+    }
+
+    /**
+     * Find the text of a named editor field for a plugin of the given type in a get_plugins_data()-style structure.
+     *
+     * @param array $plugins the 'plugins' array returned by get_submission_status.
+     * @param string $plugintype the plugin type, for example 'comments'.
+     * @param string $fieldname the editor field name, for example 'comments'.
+     * @return string|null the field text, or null if not found.
+     */
+    private function find_editor_field_text(array $plugins, string $plugintype, string $fieldname): ?string {
+        foreach ($plugins as $plugin) {
+            if ($plugin['type'] !== $plugintype) {
+                continue;
+            }
+            foreach ($plugin['editorfields'] ?? [] as $editorfield) {
+                if ($editorfield['name'] === $fieldname) {
+                    return $editorfield['text'];
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Test that get_submission_status exposes each marker's own feedback when the assignment uses multiple
+     * markers (MDL-89346).
+     */
+    public function test_get_submission_status_multiple_markers(): void {
+        global $CFG;
+
+        $this->resetAfterTest(true);
+
+        $course = self::getDataGenerator()->create_course();
+        $generator = $this->getDataGenerator()->get_plugin_generator('mod_assign');
+        $instance = $generator->create_instance([
+            'course' => $course->id,
+            'assignsubmission_onlinetext_enabled' => 1,
+            'assignfeedback_comments_enabled' => 1,
+            'markingworkflow' => 1,
+            'markingallocation' => 1,
+            'markercount' => 2,
+            'multimarkmethod' => ASSIGN_MULTIMARKING_METHOD_MANUAL,
+        ]);
+        $cm = get_coursemodule_from_instance('assign', $instance->id);
+        $context = \context_module::instance($cm->id);
+        $assign = new \mod_assign_testable_assign($context, $cm, $course);
+
+        $student = self::getDataGenerator()->create_and_enrol($course, 'student');
+        $marker1 = self::getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $marker2 = self::getDataGenerator()->create_and_enrol($course, 'editingteacher');
+
+        $this->setUser($student);
+        $assign->get_user_submission($student->id, true);
+
+        $this->setAdminUser();
+
+        // Allocate two markers to the student's submission.
+        $assign->update_marker_allocations($student->id, [
+            1 => [$marker1->id],
+            2 => [$marker2->id],
+        ]);
+
+        $grade = $assign->get_user_grade($student->id, true);
+
+        // Record an individual mark and feedback comment for each marker.
+        $grade->grader = $marker1->id;
+        $assign->update_mark($grade, 80);
+        $mark1 = $assign->get_mark($grade->id, $marker1->id);
+
+        $grade->grader = $marker2->id;
+        $assign->update_mark($grade, 60);
+        $mark2 = $assign->get_mark($grade->id, $marker2->id);
+
+        $commentsplugin = $assign->get_feedback_plugin_by_type('comments');
+        $commentsplugin->set_editor_text(
+            'comments',
+            'Feedback from marker one. <img src="@@PLUGINFILE@@/pic.png">',
+            $grade->id,
+            $mark1->id
+        );
+        $commentsplugin->set_editor_text('comments', 'Feedback from marker two.', $grade->id, $mark2->id);
+
+        // Release the combined grade to the student.
+        $grade->grade = 70;
+        $assign->update_grade($grade);
+        $flags = $assign->get_user_flags($student->id, true);
+        $flags->workflowstate = ASSIGN_MARKING_WORKFLOW_STATE_RELEASED;
+        $assign->update_user_flags($flags);
+
+        $this->setUser($student);
+        $result = mod_assign_external::get_submission_status($assign->get_instance()->id);
+        // We expect debugging because of the $PAGE object, this won't happen in a normal WS request.
+        $this->assertDebuggingCalled();
+        $result = external_api::clean_returnvalue(mod_assign_external::get_submission_status_returns(), $result);
+
+        $this->assertTrue(isset($result['feedback']['markerfeedback']));
+        $this->assertCount(2, $result['feedback']['markerfeedback']);
+
+        $marker1feedback = $result['feedback']['markerfeedback'][0];
+        $this->assertEquals($marker1->id, $marker1feedback['markerid']);
+        $this->assertEquals(1, $marker1feedback['position']);
+        // The update_mark() call above did not set an explicit workflow state, so the stored
+        // assign_mark.workflowstate is an empty string. The webservice must normalise this to
+        // the 'notmarked' constant rather than returning the empty string verbatim.
+        $this->assertEquals(ASSIGN_MARKING_WORKFLOW_STATE_NOTMARKED, $marker1feedback['workflowstate']);
+        $comment1 = $this->find_editor_field_text($marker1feedback['plugins'], 'comments', 'comments');
+        $this->assertStringContainsString('Feedback from marker one.', $comment1);
+        // The embedded @@PLUGINFILE@@ token in a marker's own comment must be rewritten to a real
+        // pluginfile.php URL scoped to that marker's feedback_marker filearea/itemid, not left verbatim.
+        $this->assertStringNotContainsString('@@PLUGINFILE@@', $comment1);
+        $this->assertMatchesRegularExpression(
+            '@' . preg_quote($CFG->wwwroot, '@') .
+                '/webservice/pluginfile\.php/\d+/assignfeedback_comments/feedback_marker/' . $mark1->id . '/pic\.png@',
+            $comment1
+        );
+
+        $marker2feedback = $result['feedback']['markerfeedback'][1];
+        $this->assertEquals($marker2->id, $marker2feedback['markerid']);
+        $this->assertEquals(2, $marker2feedback['position']);
+        $this->assertEquals(ASSIGN_MARKING_WORKFLOW_STATE_NOTMARKED, $marker2feedback['workflowstate']);
+        $comment2 = $this->find_editor_field_text($marker2feedback['plugins'], 'comments', 'comments');
+        $this->assertStringContainsString('Feedback from marker two.', $comment2);
+
+        // The overall feedback plugin breakdown must not include per-marker comments.
+        $overallcomment = $this->find_editor_field_text($result['feedback']['plugins'], 'comments', 'comments');
+        $this->assertStringNotContainsString('Feedback from marker one.', (string) $overallcomment);
+        $this->assertStringNotContainsString('Feedback from marker two.', (string) $overallcomment);
+
+        // Now hide grader identities and confirm marker ids are anonymised, just like the overall grader.
+        $this->setAdminUser();
+        $instancedata = clone $assign->get_instance();
+        $instancedata->instance = $instancedata->id;
+        // Required so update_instance() keeps the existing multi-marker settings and enabled feedback
+        // plugins instead of resetting them: it only reads these from mod_form-shaped submitted data,
+        // not from the assign instance record returned by get_instance().
+        $instancedata->advancedgradingmethod_submissions = '';
+        $instancedata->assignfeedback_comments_enabled = 1;
+        $instancedata->hidegrader = true;
+        $assign->update_instance($instancedata);
+
+        $this->setUser($student);
+        $result = mod_assign_external::get_submission_status($assign->get_instance()->id);
+        $result = external_api::clean_returnvalue(mod_assign_external::get_submission_status_returns(), $result);
+
+        $this->assertCount(2, $result['feedback']['markerfeedback']);
+        foreach ($result['feedback']['markerfeedback'] as $markerfeedback) {
+            $this->assertEquals(-1, $markerfeedback['markerid']);
+        }
     }
 
     /**
@@ -2423,8 +2735,6 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
 
     /**
      * Test get_submission_status with time limit for student.
-     *
-     * @covers \mod_assign_external::get_submission_status
      */
     public function test_get_submission_status_with_time_limit_enabled(): void {
         $this->resetAfterTest();
@@ -2740,12 +3050,12 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
     /**
      * Test get_participant() when relative dates mode is enabled on the course.
      *
-     * @dataProvider get_participant_relative_dates_provider
      * @param array $courseconfig the config to use when creating the course.
      * @param array $assignconfig the config to use when creating the assignment.
      * @param array $enrolconfig the enrolement to create.
      * @param array $expectedproperties array of expected assign properties.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_participant_relative_dates_provider')]
     public function test_get_participant_relative_dates(array $courseconfig, array $assignconfig, array $enrolconfig,
             array $expectedproperties): void {
         $this->resetAfterTest();
@@ -2824,7 +3134,7 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
         $DB->update_record('user', $student);
 
         $this->setUser($teacher);
-        $participants = mod_assign_external::list_participants($assignment->id, 0, '', 0, 0, false, true, true);
+        $participants = mod_assign_external::list_participants($assignment->id, 0, '', 0, 0, false, true, true, false);
         $participants = external_api::clean_returnvalue(mod_assign_external::list_participants_returns(), $participants);
         $this->assertCount(1, $participants);
 
@@ -2843,7 +3153,7 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
         $this->assertEquals('', $participant['submissionstatus']);
         $this->assertArrayHasKey('enrolledcourses', $participant);
 
-        $participants = mod_assign_external::list_participants($assignment->id, 0, '', 0, 0, false, false, true);
+        $participants = mod_assign_external::list_participants($assignment->id, 0, '', 0, 0, false, false, true, false);
         $participants = external_api::clean_returnvalue(mod_assign_external::list_participants_returns(), $participants);
         // Check that the list of courses the participant is enrolled is not returned.
         $participant = $participants[0];
@@ -2885,8 +3195,6 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
 
     /**
      * Test for WS returning group.
-     * @covers ::get_participant
-     * @covers ::list_participants
      */
     public function test_participants_info_with_groups(): void {
         global $CFG;
@@ -2919,7 +3227,7 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
         $this->setUser($teacher);
 
         // Test mod_assign_external::list_participants.
-        $participants = mod_assign_external::list_participants($assignmodule->id, $group->id, '', 0, 0, false, true, true);
+        $participants = mod_assign_external::list_participants($assignmodule->id, $group->id, '', 0, 0, false, true, true, false);
         $participants = external_api::clean_returnvalue(mod_assign_external::list_participants_returns(), $participants);
         $this->assertEquals($group->id, $participants[0]['groupid']);
         $this->assertEquals(format_string($gname, true), $participants[0]['groupname']);
@@ -2957,5 +3265,95 @@ final class externallib_test extends \mod_assign\externallib_advanced_testcase {
         $completion = new \completion_info($course);
         $completiondata = $completion->get_data($cm);
         $this->assertEquals(1, $completiondata->completionstate);
+    }
+
+    /**
+     * Data provider for test_get_submission_status_without_grade_item.
+     *
+     * @return array
+     */
+    public static function get_submission_status_without_grade_item_provider(): array {
+        return [
+            'No previous attempt' => [false],
+            'Previous attempt with a grade record' => [true],
+        ];
+    }
+
+    /**
+     * Test get_submission_status for an assignment with no grade and no gradebook feedback plugin.
+     *
+     * @param bool $withpreviousattempt Whether the student has a previous attempt with a grade record.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_submission_status_without_grade_item_provider')]
+    public function test_get_submission_status_without_grade_item(bool $withpreviousattempt): void {
+        global $DB, $USER;
+
+        $this->resetAfterTest();
+
+        $course = $this->getDataGenerator()->create_course();
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $instance = $this->getDataGenerator()->create_module('assign', [
+            'course' => $course->id,
+            'grade' => 0,
+            'assignsubmission_onlinetext_enabled' => 1,
+            'assignfeedback_comments_enabled' => 0,
+            'assignfeedback_editpdf_enabled' => 0,
+            'assignfeedback_file_enabled' => 0,
+            'attemptreopenmethod' => ASSIGN_ATTEMPT_REOPEN_METHOD_MANUAL,
+            'maxattempts' => ASSIGN_UNLIMITED_ATTEMPTS,
+        ]);
+        $cm = get_coursemodule_from_instance('assign', $instance->id);
+        $assign = new mod_assign_testable_assign(\context_module::instance($cm->id), $cm, $course);
+
+        // No grade and no gradebook feedback plugin means no grade item is created.
+        $this->assertFalse(\grade_item::fetch([
+            'itemtype' => 'mod',
+            'itemmodule' => 'assign',
+            'iteminstance' => $instance->id,
+            'courseid' => $course->id,
+            'itemnumber' => 0,
+        ]));
+
+        $assign->get_user_submission($student->id, true);
+
+        if ($withpreviousattempt) {
+            // The teacher saves feedback on the first attempt and allows another attempt.
+            $this->setUser($teacher);
+            $grade = $assign->get_user_grade($student->id, true);
+            $DB->set_field('assign_grades', 'grader', $teacher->id, ['id' => $grade->id]);
+            $USER->ignoresesskey = true;
+            $assign->testable_process_add_attempt($student->id);
+        }
+
+        $this->setUser($student);
+        $result = mod_assign_external::get_submission_status($instance->id);
+        // We expect debugging because of the $PAGE object, this won't happen in a normal WS request.
+        $this->assertDebuggingCalled();
+        $result = external_api::clean_returnvalue(mod_assign_external::get_submission_status_returns(), $result);
+
+        // The student gets their submission status, with no grade or feedback to show.
+        $this->assertCount(0, $result['warnings']);
+        $this->assertArrayNotHasKey('gradingsummary', $result);
+        $this->assertArrayNotHasKey('feedback', $result);
+        $this->assertTrue($result['lastattempt']['submissionsenabled']);
+        $this->assertFalse($result['lastattempt']['graded']);
+        $this->assertEquals(ASSIGN_GRADING_STATUS_NOT_GRADED, $result['lastattempt']['gradingstatus']);
+        $this->assertEquals($student->id, $result['lastattempt']['submission']['userid']);
+
+        if ($withpreviousattempt) {
+            // The reopened attempt is the current one, and the first attempt is listed in the history.
+            $this->assertEquals(1, $result['lastattempt']['submission']['attemptnumber']);
+            $this->assertEquals(ASSIGN_SUBMISSION_STATUS_REOPENED, $result['lastattempt']['submission']['status']);
+            $this->assertCount(1, $result['previousattempts']);
+            $this->assertEquals(0, $result['previousattempts'][0]['attemptnumber']);
+            $this->assertEquals(-1, $result['previousattempts'][0]['grade']['grade']);
+            $this->assertEquals($teacher->id, $result['previousattempts'][0]['grade']['grader']);
+        } else {
+            // A single attempt has no history to list.
+            $this->assertEquals(0, $result['lastattempt']['submission']['attemptnumber']);
+            $this->assertEquals(ASSIGN_SUBMISSION_STATUS_NEW, $result['lastattempt']['submission']['status']);
+            $this->assertArrayNotHasKey('previousattempts', $result);
+        }
     }
 }

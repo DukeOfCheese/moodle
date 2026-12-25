@@ -26,13 +26,13 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'qtype_multianswer';
-$plugin->version   = 2025100600;
+$plugin->version   = 2026100500;
 
-$plugin->requires  = 2025092600;
+$plugin->requires  = 2026100200;
 $plugin->dependencies = [
-    'qtype_multichoice' => 2025092600,
-    'qtype_numerical'   => 2025092600,
-    'qtype_shortanswer' => 2025092600,
+    'qtype_multichoice' => 2026100200,
+    'qtype_numerical'   => 2026100200,
+    'qtype_shortanswer' => 2026100200,
 ];
 
 $plugin->maturity  = MATURITY_STABLE;

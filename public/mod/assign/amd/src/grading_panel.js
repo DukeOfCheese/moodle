@@ -31,6 +31,7 @@ define([
     'core/str',
     'mod_assign/grading_form_change_checker',
     'mod_assign/grading_events',
+    'mod_assign/optional_marker',
     'core_form/events',
     'core/toast',
     'core_form/changechecker',
@@ -44,6 +45,7 @@ define([
     str,
     checker,
     GradingEvents,
+    OptionalMarker,
     FormEvents,
     Toast,
     FormChangeChecker
@@ -126,6 +128,17 @@ define([
      * @fires event:formSubmittedByJavascript
      */
     GradingPanel.prototype._submitForm = function(event, nextUserId, nextUser) {
+        // Warn the user if enabling an optional marker would clear an existing grade.
+        if (OptionalMarker.shouldConfirmSubmit()) {
+            OptionalMarker.showConfirm(true).then(function(confirmed) {
+                if (confirmed) {
+                    OptionalMarker.saveEnabledState();
+                    this._submitForm(event, nextUserId, nextUser);
+                }
+            }.bind(this)).catch(notification.exception);
+            return;
+        }
+
         // If the form has data in comment-area, then we need to save that comment
         var commentAreaElement = document.querySelector('.comment-area');
         if (commentAreaElement) {
@@ -154,10 +167,13 @@ define([
         var data = form.serialize();
         var assignmentid = this._region.attr('data-assignmentid');
 
+        var vars = window.location.search.substring(1).split('&');
+        var marker = vars.includes('action=marker');
+
         // Now we can continue...
         ajax.call([{
             methodname: 'mod_assign_submit_grading_form',
-            args: {assignmentid: assignmentid, userid: this._lastUserId, jsonformdata: JSON.stringify(data)},
+            args: {assignmentid: assignmentid, userid: this._lastUserId, marker: marker, jsonformdata: JSON.stringify(data)},
             done: this._handleFormSubmissionResponse.bind(this, data, nextUserId, nextUser),
             fail: notification.exception
         }]);
@@ -336,8 +352,12 @@ define([
             this._niceReplaceNodeContents(this._region, html, js).done(function() {
                 if (userid > 0) {
                     this._region.show();
+                    var vars = window.location.search.substring(1).split('&');
+                    var marker = vars.includes('action=marker');
                     // Reload the grading form "fragment" for this user.
-                    var params = {userid: userid, attemptnumber: attemptnumber, jsonformdata: JSON.stringify(submissiondata)};
+                    var params = {userid: userid, attemptnumber: attemptnumber,
+                        jsonformdata: JSON.stringify(submissiondata),
+                        marker: marker};
                     fragment.loadFragment('mod_assign', 'gradingpanel', contextid, params).done(function(html, js) {
 
                         // Reset whole grading page when there is a failure in retrieving the html
@@ -349,6 +369,7 @@ define([
                         this._niceReplaceNodeContents(this._region, html, js)
                         .done(function() {
                             checker.saveFormState('[data-region="grade-panel"] .gradeform');
+                            OptionalMarker.saveEnabledState();
                             $(document).on('editor-content-restored', function() {
                                 // If the editor has some content that has been restored
                                 // then save the form state again for comparison.

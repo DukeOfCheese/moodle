@@ -24,6 +24,10 @@ namespace tool_mfa;
  * @copyright   2023 Catalyst IT
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('setup_user_factor')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('replace_user_factor')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('increment_lock_counter')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('get_remaining_attempts')]
 final class object_factor_base_test extends \advanced_testcase {
 
     use \tool_mfa\tests\mfa_settings_trait;
@@ -31,7 +35,6 @@ final class object_factor_base_test extends \advanced_testcase {
     /**
      * Test deleting user's configured factors
      *
-     * @covers ::setup_user_factor
      * @return void
      */
     public function test_revoke_user_factor(): void {
@@ -81,9 +84,6 @@ final class object_factor_base_test extends \advanced_testcase {
 
     /**
      * Tests the replacement of a factor.
-     *
-     * @covers ::setup_user_factor
-     * @covers ::replace_user_factor
      */
     public function test_replace_user_factor(): void {
         $this->resetAfterTest();
@@ -110,5 +110,40 @@ final class object_factor_base_test extends \advanced_testcase {
         $activefactors = $factor->get_active_user_factors($user);
         $this->assertEquals(1, count($activefactors));
         $this->assertEquals($factor2->id, $activefactors[0]->id);
+    }
+
+    /**
+     * Tests that the lock counter does not exceed the lockout threshold.
+     *
+     * @return void
+     */
+    public function test_increment_lock_counter_does_not_exceed_threshold(): void {
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        $this->setUser($user);
+
+        $this->set_factor_state('totp', 1, 100);
+
+        $lockoutthreshold = 3;
+        set_config('lockout', $lockoutthreshold, 'tool_mfa');
+
+        $totpfactor = \tool_mfa\plugininfo\factor::get_factor('totp');
+        $totpfactor->setup_user_factor((object) ['secret' => 'fakekey', 'devicename' => 'fakedevice']);
+
+        // Reach the lockout threshold.
+        $factor = \tool_mfa\plugininfo\factor::get_factor('totp');
+        for ($i = 0; $i < $lockoutthreshold; $i++) {
+            $factor->increment_lock_counter();
+        }
+
+        $this->assertEquals(0, $factor->get_remaining_attempts());
+        $this->assertEquals(\tool_mfa\plugininfo\factor::STATE_LOCKED, $factor->get_state());
+
+        // Simulate a page refresh, remaining attempts must not go negative.
+        $refreshedfactor = \tool_mfa\plugininfo\factor::get_factor('totp');
+        $refreshedfactor->increment_lock_counter();
+
+        $this->assertEquals(0, $refreshedfactor->get_remaining_attempts());
+        $this->assertEquals(\tool_mfa\plugininfo\factor::STATE_LOCKED, $refreshedfactor->get_state());
     }
 }

@@ -16,6 +16,9 @@
 
 namespace mod_quiz\local;
 
+use context_course;
+use core_group\hook\after_group_membership_added;
+use core_group\hook\after_group_membership_removed;
 use mod_quiz\event\group_override_created;
 use mod_quiz\event\group_override_deleted;
 use mod_quiz\event\group_override_updated;
@@ -33,7 +36,10 @@ use mod_quiz\quiz_settings;
  */
 class override_manager {
     /** @var array quiz setting keys that can be overwritten **/
-    private const OVERRIDEABLE_QUIZ_SETTINGS = ['timeopen', 'timeclose', 'timelimit', 'attempts', 'password'];
+    private const OVERRIDEABLE_QUIZ_SETTINGS = ['timeopen', 'timeclose', 'duedate', 'timelimit', 'attempts', 'password'];
+
+    /** @var array override fields that are numeric and can validly be 0 **/
+    private const OVERRIDE_NUMERIC_FIELDS = ['attempts', 'timelimit', 'timeopen', 'timeclose', 'duedate'];
 
     /**
      * Create override manager
@@ -91,7 +97,14 @@ class override_manager {
             return isset($formdata->$key) && !is_null($formdata->$key);
         }, self::OVERRIDEABLE_QUIZ_SETTINGS);
 
-        if (!in_array(true, $keysthatareset)) {
+        $hasoverridevalues = in_array(true, $keysthatareset, true);
+
+        // If updating, we can also just update the reason.
+        if (!empty($formdata->id) && (property_exists($formdata, 'reason') || property_exists($formdata, 'reasonformat'))) {
+            $hasoverridevalues = true;
+        }
+
+        if (!$hasoverridevalues) {
             $errors['general'][] = new \lang_string('nooverridedata', 'quiz');
         }
 
@@ -123,6 +136,16 @@ class override_manager {
         // Ensure timeclose is later than timeopen, if both are set.
         if (!empty($formdata->timeclose) && !empty($formdata->timeopen) && $formdata->timeclose <= $formdata->timeopen) {
             $errors['timeclose'][] = new \lang_string('closebeforeopen', 'quiz');
+        }
+
+        // Ensure duedate is later than timeopen, if both are set.
+        if (!empty($formdata->timeopen) && !empty($formdata->duedate) && $formdata->duedate <= $formdata->timeopen) {
+            $errors['duedate'][] = new \lang_string('duedatebeforeopen', 'quiz');
+        }
+
+        // Ensure timeclose is later than duedate, if both are set.
+        if (!empty($formdata->timeclose) && !empty($formdata->duedate) && $formdata->timeclose < $formdata->duedate) {
+            $errors['duedate'][] = new \lang_string('duedateafterclose', 'quiz');
         }
 
         // Ensure attempts is a integer greater than or equal to 0 (0 is unlimited attempts).
@@ -193,6 +216,11 @@ class override_manager {
             $errors['general'][] = new \lang_string('overrideinvalidexistingid', 'quiz');
         }
 
+        // Override must belong to the authorized quiz.
+        if (!empty($existingrecord) && !empty($formdata->quiz) && $existingrecord->quiz != $formdata->quiz) {
+            $errors['general'][] = new \lang_string('overrideinvalidexistingid', 'quiz');
+        }
+
         // Group value must match existing record if it is set in the formdata.
         if (!empty($existingrecord) && !empty($formdata->groupid) && $existingrecord->groupid != $formdata->groupid) {
             $errors['groupid'][] = new \lang_string('overridecannotchange', 'quiz');
@@ -220,6 +248,14 @@ class override_manager {
 
         // Remove values that are the same as currently in the quiz.
         $settings = $this->clear_unused_values($settings);
+
+        // Pass through the optional reason fields unchanged.
+        if (array_key_exists('reason', $formdata)) {
+            $settings['reason'] = $formdata['reason'];
+        }
+        if (array_key_exists('reasonformat', $formdata) && $formdata['reasonformat'] !== null) {
+            $settings['reasonformat'] = $formdata['reasonformat'];
+        }
 
         // Add the user / group back as applicable.
         $userorgroupdata = array_intersect_key($formdata, array_flip(['userid', 'groupid', 'quiz', 'id']));
@@ -260,8 +296,12 @@ class override_manager {
         $groupid = $datatoset['groupid'] ?? null;
 
         // Clear the cache.
-        $cache = new override_cache($this->quiz->id);
-        $cache->clear_for($userid, $groupid);
+        if (!empty($userid)) {
+            quiz_overrides_cache_manager::purge_for_user($this->quiz->id, $userid);
+        }
+        if (!empty($groupid)) {
+            quiz_overrides_cache_manager::purge_for_group($this->quiz->id, $groupid);
+        }
 
         // Trigger moodle events.
         if (empty($formdata['id'])) {
@@ -293,7 +333,7 @@ class override_manager {
      */
     public function delete_all_overrides(bool $shouldlog = true): void {
         global $DB;
-        $overrides = $DB->get_records('quiz_overrides', ['quiz' => $this->quiz->id], '', 'id,userid,groupid');
+        $overrides = $DB->get_records('quiz_overrides', ['quiz' => $this->quiz->id], '', 'id,quiz,userid,groupid');
         $this->delete_overrides($overrides, $shouldlog);
     }
 
@@ -313,7 +353,7 @@ class override_manager {
         // Filter for those overrides user can access.
         [$sql, $params] = self::get_override_in_sql($this->quiz->id, $ids);
         $records = array_filter(
-            $DB->get_records_select('quiz_overrides', $sql, $params, '', 'id,userid,groupid'),
+            $DB->get_records_select('quiz_overrides', $sql, $params, '', 'id,quiz,userid,groupid'),
             fn(\stdClass $override) => $this->can_view_override(
                 $override,
                 $quizsettings->get_course(),
@@ -362,6 +402,14 @@ class override_manager {
                 throw new \coding_exception("All overrides must specify an ID");
             }
 
+            if (empty($override->quiz)) {
+                throw new \coding_exception("All overrides must specify a quiz ID");
+            }
+
+            if ($override->quiz != $this->quiz->id) {
+                throw new \coding_exception("All overrides must belong to the quiz linked to this manager");
+            }
+
             // Sanity check that user xor group is specified.
             // User or group is required to clear the cache.
             self::ensure_userid_xor_groupid_set($override->userid ?? null, $override->groupid ?? null);
@@ -376,14 +424,12 @@ class override_manager {
         [$sql, $params] = self::get_override_in_sql($this->quiz->id, array_column($overrides, 'id'));
         $DB->delete_records_select('quiz_overrides', $sql, $params);
 
-        $cache = new override_cache($this->quiz->id);
-
         // Perform other cleanup.
+        quiz_overrides_cache_manager::purge_for_overrides($overrides);
         foreach ($overrides as $override) {
             $userid = $override->userid ?? null;
             $groupid = $override->groupid ?? null;
 
-            $cache->clear_for($userid, $groupid);
             $this->delete_override_events($userid, $groupid);
 
             if ($shouldlog) {
@@ -583,17 +629,109 @@ class override_manager {
 
             // If the formdata is empty, set it to null.
             // This avoids putting 0, false, or '' into the DB since the override logic expects null.
-            // Attempts is the exception, it can have a integer value of '0', so we use is_numeric instead.
-            if ($key != 'attempts' && empty($formdata[$key])) {
+            if (!in_array($key, self::OVERRIDE_NUMERIC_FIELDS, true) && empty($formdata[$key])) {
                 $formdata[$key] = null;
             }
 
-            if ($key == 'attempts' && !is_numeric($formdata[$key])) {
+            // Few fields like attempts, timelimit, timeopen and timeclose are exceptions, they can have an integer value of '0',
+            // so we use is_numeric instead.
+            if (in_array($key, self::OVERRIDE_NUMERIC_FIELDS, true) && !is_numeric($formdata[$key])) {
                 $formdata[$key] = null;
             }
         }
 
         return $formdata;
+    }
+
+    /**
+     * Computes the effective overridden open and close times for a user for a given quiz.
+     *
+     * @deprecated Since Moodle 5.3. Use override_manager::get_effective_times() instead.
+     * @todo Final deprecation in Moodle 7.0. See MDL-89747.
+     * @param int $quizid The quiz ID.
+     * @param int $userid The user ID.
+     * @return array Array with optional keys 'timeopen' and 'timeclose'.
+     */
+    #[\core\attribute\deprecated(
+        replacement: 'override_manager::get_effective_times',
+        since: '5.3',
+        mdl: 'MDL-89711',
+    )]
+    public static function get_effective_open_close_times(int $quizid, int $userid): array {
+        \core\deprecation::emit_deprecation([self::class, __FUNCTION__]);
+        $times = self::get_effective_times($quizid, $userid);
+        return array_intersect_key($times, array_flip(['timeopen', 'timeclose']));
+    }
+
+    /**
+     * Computes the effective overridden times for a user for a given quiz.
+     *
+     * @param int $quizid The quiz ID.
+     * @param int $userid The user ID.
+     * @return array Array with optional keys 'timeopen', 'timeclose' and 'duedate'.
+     */
+    public static function get_effective_times(int $quizid, int $userid): array {
+        $overrides = quiz_overrides_cache_manager::get_overrides($quizid, $userid);
+
+        if (empty($overrides)) {
+            return [];
+        }
+
+        // Get user override (there should be at most one per user per quiz).
+        $useroverride = array_filter($overrides, fn($o): bool => !empty($o->userid));
+        $useroverride = reset($useroverride);
+
+        $timeopen = empty($useroverride) ? null : $useroverride->timeopen;
+        $timeclose = empty($useroverride) ? null : $useroverride->timeclose;
+        $duedate = empty($useroverride) ? null : $useroverride->duedate;
+
+        // If either value is still null, check group overrides.
+        if ($timeopen === null || $timeclose === null || $duedate === null) {
+            $groupoverrides = array_filter($overrides, fn($o): bool => !empty($o->groupid));
+            if (!empty($groupoverrides)) {
+                $opens = array_filter(array_column($groupoverrides, 'timeopen'), fn($t): bool => $t !== null);
+                $closes = array_filter(array_column($groupoverrides, 'timeclose'), fn($t): bool => $t !== null);
+                $duedates = array_filter(array_column($groupoverrides, 'duedate'), fn($t): bool => $t !== null);
+
+                // Get the earliest open time.
+                if ($timeopen === null && count($opens)) {
+                    $timeopen = min($opens);
+                }
+
+                // Get the latest close/due date, unless any are 0 which takes precedence.
+                if ($timeclose === null && count($closes)) {
+                    $timeclose = self::resolve_latest_group_override_date($closes);
+                }
+
+                if ($duedate === null && count($duedates)) {
+                    $duedate = self::resolve_latest_group_override_date($duedates);
+                }
+            }
+        }
+
+        $result = [];
+        if ($timeopen !== null) {
+            $result['timeopen'] = $timeopen;
+        }
+        if ($timeclose !== null) {
+            $result['timeclose'] = $timeclose;
+        }
+        if ($duedate !== null) {
+            $result['duedate'] = $duedate;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Resolves a set of group override dates (for timeclose or duedate) to a single effective
+     * date: the latest of them, unless one of them is 0 ("no date"), which takes precedence.
+     *
+     * @param array $dates non-empty array of timestamps from group overrides.
+     * @return int the effective date.
+     */
+    private static function resolve_latest_group_override_date(array $dates): int {
+        return in_array(0, $dates) ? 0 : max($dates);
     }
 
     /**
@@ -620,11 +758,31 @@ class override_manager {
 
         $DB->delete_records_list('quiz_overrides', 'id', array_keys($records));
 
-        // Purge cache for each record.
-        foreach ($records as $record) {
-            $cache = new override_cache($record->quiz);
-            $cache->clear_for_group($record->groupid);
+        // Clear the cache for all users in the course for each quiz that had an orphaned group override.
+        $quizids = array_unique(array_column($records, 'quiz'));
+        $userids = array_keys(get_enrolled_users(context_course::instance($courseid), '', 0, 'u.id'));
+        foreach ($quizids as $quizid) {
+            quiz_overrides_cache_manager::purge_for_users($quizid, $userids);
         }
-        return array_unique(array_column($records, 'quiz'));
+
+        return $quizids;
+    }
+
+    /**
+     * Hook callback to clear relevant cache entries when a user is added to a group.
+     *
+     * @param after_group_membership_added $hook
+     */
+    public static function after_group_membership_added(after_group_membership_added $hook): void {
+        quiz_overrides_cache_manager::purge_for_group_members($hook->groupinstance->id, $hook->userids);
+    }
+
+    /**
+     * Hook callback to clear relevant cache entries when a user is removed from a group.
+     *
+     * @param after_group_membership_removed $hook
+     */
+    public static function after_group_membership_removed(after_group_membership_removed $hook): void {
+        quiz_overrides_cache_manager::purge_for_group_members($hook->groupinstance->id, $hook->userids);
     }
 }

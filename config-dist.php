@@ -818,6 +818,27 @@ $CFG->admin = 'admin';
 //
 //      $CFG->maxgradesperpage = 200000;
 //
+// Maximum character length for a user profile description.
+//      define('USER_DESCRIPTION_MAX_LENGTH', 50000);
+//
+// Batching API Requests
+//
+//      $CFG->batch_fetch_requests = true;
+//
+// By default most API requests are batched in production environments to improve performance.
+// This allows multiple API requests to be combined into a single batch, reducing the number of HTTP requests made by the client.
+// If this is set to false, API requests will not be batched and will be sent individually.//
+//
+// Batch API Asset Requests
+//
+//      $CFG->batch_api_asset_requests = false;
+//
+// By default API assets are not batched in production environments to improve performance.
+// Set this to true to enable batching of API asset requests in production environments.
+// By batching requests the URI of multiple asset requests can be combined into a single request, reducing the number of HTTP requests made by the client.
+// However this removes the ability request-level caching to take place in places such as reverse proxies, proxies, and in-browser.
+//
+// Note: Assets are batched for development environments.
 //
 //=========================================================================
 // 7. SETTINGS FOR DEVELOPMENT SERVERS - not intended for production use!!!
@@ -1198,13 +1219,18 @@ $CFG->admin = 'admin';
 //      $CFG->alternative_file_system_class = '\\local_myfilestorage\\file_system';
 //
 //=========================================================================
-// 15. CAMPAIGN CONTENT
+// 15. NOTIFICATION CTAS
 //=========================================================================
 //
-// We have added a campaign content to the notifications page, in case you want to hide that from your site you just
-// need to set showcampaigncontent setting to false.
+// The admin Notifications page (/admin/index.php) shows a "From Moodle" section with CTA cards for
+// the Marketplace, MoodleCloud, Moodle Services and the site feedback survey. Individual
+// cards can be hidden by key. There is no admin settings UI for this - config.php only.
 //
-//      $CFG->showcampaigncontent = true;
+// $CFG->disablenotificationctas = ['marketplace', 'moodlecloud', 'partners', 'feedback'];
+//
+// Any key present in the array hides that card. Omit the setting, or use an empty array, to show all cards.
+// The feedback card is also hidden automatically once $CFG->enableuserfeedback is on; the 'feedback'
+// key above still force-hides it regardless of that setting.
 //
 //=========================================================================
 // 16. ALTERNATIVE CACHE CONFIG SETTINGS
@@ -1274,16 +1300,16 @@ $CFG->admin = 'admin';
 //
 // This setting is only used during the installation process. So once the Moodle site is installed, it is ignored.
 //
-//=========================================================================
-// 19. SERVICES AND SUPPORT CONTENT
-//=========================================================================
+// =========================================================================
+// 19. SERVICES AND SUPPORT LINK
+// =========================================================================
 //
-// We have added services and support content to the notifications page, in case you want to hide that from your site
-// you just need to set showservicesandsupportcontent setting to false.
+// The help popover shown throughout the site can include a "Services and support" link. In case you
+// want to hide that link you just need to set showservicesandsupportcontent setting to false.
 //
-//      $CFG->showservicesandsupportcontent = false;
+// $CFG->showservicesandsupportcontent = false;
 //
-//=========================================================================
+// =========================================================================
 // 20. NON HTTP ONLY COOKIES
 //=========================================================================
 //

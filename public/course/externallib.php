@@ -26,6 +26,7 @@
 
 defined('MOODLE_INTERNAL') || die;
 
+use core_course\external\helper_for_get_mods_by_courses;
 use core_course\external\course_summary_exporter;
 use core_courseformat\formatactions;
 use core_external\external_api;
@@ -144,6 +145,11 @@ class core_course_external extends external_api {
         //retrieve the course
         $course = $DB->get_record('course', array('id' => $params['courseid']), '*', MUST_EXIST);
 
+        // Accessing the site home via the web service is not allowed when it is disabled.
+        if ($course->id == SITEID && empty($CFG->enablemyhome)) {
+            throw new moodle_exception('error:sitehomeisdisabled', 'course');
+        }
+
         // now security checks
         $context = context_course::instance($course->id, IGNORE_MISSING);
         try {
@@ -260,7 +266,6 @@ class core_course_external extends external_api {
                                 }
                             }
                         }
-
                         $module = array();
 
                         $modcontext = context_module::instance($cm->id);
@@ -269,6 +274,10 @@ class core_course_external extends external_api {
 
                         // Common info (for people being able to see the module or availability dates).
                         $module['id'] = $cm->id;
+                        $module['lang'] = '';
+                        if (property_exists($cm, 'lang') && !empty($cm->lang)) {
+                            $module['lang'] = clean_param($cm->lang, PARAM_LANG);
+                        }
                         $module['name'] = \core_external\util::format_string($cm->name, $modcontext);
                         $module['instance'] = $cm->instance;
                         $module['contextid'] = $modcontext->id;
@@ -281,7 +290,7 @@ class core_course_external extends external_api {
                         $module['onclick'] = $cm->onclick;
                         $module['afterlink'] = $cm->afterlink;
                         $activitybadgedata = $cm->get_activitybadge();
-                        if (!empty($activitybadgedata)) {
+                        if (!empty($activitybadgedata->badgecontent)) {
                             $module['activitybadge'] = $activitybadgedata;
                         }
                         $module['customdata'] = json_encode($cm->customdata);
@@ -475,6 +484,7 @@ class core_course_external extends external_api {
                                 'url' => new external_value(PARAM_URL, 'activity url', VALUE_OPTIONAL),
                                 'name' => new external_value(PARAM_RAW, 'activity module name'),
                                 'instance' => new external_value(PARAM_INT, 'instance id', VALUE_OPTIONAL),
+                                'lang' => new external_value(PARAM_LANG, 'Forced activity language', VALUE_OPTIONAL),
                                 'contextid' => new external_value(PARAM_INT, 'Activity context id.', VALUE_OPTIONAL),
                                 'description' => new external_value(PARAM_RAW, 'activity description', VALUE_OPTIONAL),
                                 'visible' => new external_value(PARAM_INT, 'is the module visible', VALUE_OPTIONAL),
@@ -2957,6 +2967,20 @@ class core_course_external extends external_api {
         $warnings = array();
 
         $cm = get_coursemodule_from_id(null, $params['cmid'], 0, true, MUST_EXIST);
+
+        $instance = $DB->get_record($cm->modname, ['id' => $cm->instance]);
+        if ($instance) {
+            $instance->coursemodule = $cm->id;
+            $instance->course = $cm->course;
+            $instance->section = $cm->section;
+            $instance->visible = $cm->visible;
+            $instance->groupmode = $cm->groupmode;
+            $instance->groupingid = $cm->groupingid;
+            $instance->lang = property_exists($cm, 'lang') ? $cm->lang : null;
+            $instance->enableaitools = property_exists($cm, 'enableaitools') ? $cm->enableaitools : null;
+            $instance->enabledaiactions = property_exists($cm, 'enabledaiactions') ? $cm->enabledaiactions : null;
+        }
+
         $context = context_module::instance($cm->id);
         self::validate_context($context);
 
@@ -3022,8 +3046,25 @@ class core_course_external extends external_api {
             $info->completion = $cm->completion;
             $info->downloadcontent = $cm->downloadcontent;
         }
-        // Format name.
-        $info->name = \core_external\util::format_string($cm->name, $context);
+        if ($instance) {
+            $instancedetails = helper_for_get_mods_by_courses::standard_coursemodule_element_values(
+                $instance,
+                'mod_' . $cm->modname,
+            );
+            foreach ($instancedetails as $field => $value) {
+                if ($field === 'id' || $field === 'section') {
+                    continue;
+                }
+                $info->{$field} = $value;
+            }
+        } else {
+            $info->name = \core_external\util::format_string($cm->name, $context);
+            $info->intro = '';
+            $info->introformat = FORMAT_HTML;
+            $info->introfiles = [];
+        }
+        $info->section = $cm->section;
+        $info->coursemodule = $cm->id;
         $result = array();
         $result['cm'] = $info;
         $result['warnings'] = $warnings;
@@ -3039,18 +3080,14 @@ class core_course_external extends external_api {
     public static function get_course_module_returns() {
         return new external_single_structure(
             array(
-                'cm' => new external_single_structure(
-                    array(
+                'cm' => new external_single_structure(array_merge(
+                    helper_for_get_mods_by_courses::standard_coursemodule_elements_returns(true),
+                    [
                         'id' => new external_value(PARAM_INT, 'The course module id'),
-                        'course' => new external_value(PARAM_INT, 'The course id'),
                         'module' => new external_value(PARAM_INT, 'The module type id'),
-                        'name' => new external_value(PARAM_RAW, 'The activity name'),
                         'modname' => new external_value(PARAM_COMPONENT, 'The module component name (forum, assign, etc..)'),
                         'instance' => new external_value(PARAM_INT, 'The activity instance id'),
-                        'section' => new external_value(PARAM_INT, 'The module section id'),
                         'sectionnum' => new external_value(PARAM_INT, 'The module section number'),
-                        'groupmode' => new external_value(PARAM_INT, 'Group mode'),
-                        'groupingid' => new external_value(PARAM_INT, 'Grouping id'),
                         'completion' => new external_value(PARAM_INT, 'If completion is enabled'),
                         'idnumber' => new external_value(PARAM_RAW, 'Module id number', VALUE_OPTIONAL),
                         'added' => new external_value(PARAM_INT, 'Time added', VALUE_OPTIONAL),
@@ -3089,8 +3126,8 @@ class core_course_external extends external_api {
                             ),
                             'Outcomes information', VALUE_OPTIONAL
                         ),
-                    )
-                ),
+                    ],
+                )),
                 'warnings' => new external_warnings()
             )
         );
@@ -3785,8 +3822,8 @@ class core_course_external extends external_api {
                 if (!course_allowed_module($course, $cm->modname)) {
                     throw new moodle_exception('No permission to create that activity');
                 }
-                if ($newcm = duplicate_module($course, $cm)) {
-
+                $cmaction = \core_courseformat\formatactions::cm($course->id);
+                if ($newcm = $cmaction->duplicate($cm->id)) {
                     $modinfo = $format->get_modinfo();
                     $section = $modinfo->get_section_info($newcm->sectionnum);
                     $cm = $modinfo->get_cm($id);
@@ -4384,11 +4421,15 @@ class core_course_external extends external_api {
 
         $renderer = $PAGE->get_renderer('core');
 
-        $recentcourses = array_map(function($course) use ($renderer) {
+        $recentcourses = array_map(function ($course) use ($renderer, $userid) {
             context_helper::preload_from_record($course);
             $context = context_course::instance($course->id);
             $isfavourite = !empty($course->component);
-            $exporter = new course_summary_exporter($course, ['context' => $context, 'isfavourite' => $isfavourite]);
+            $exporter = new course_summary_exporter($course, [
+                'context' => $context,
+                'isfavourite' => $isfavourite,
+                'userid' => (int) $userid,
+            ]);
             return $exporter->export($renderer);
         }, $courses);
 

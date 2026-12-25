@@ -66,7 +66,7 @@ class data_field_checkbox extends data_field_base {
         }
 
         $str = '<div title="' . s($this->field->description) . '">';
-        $str .= '<fieldset><legend><span class="accesshide">'.s($this->field->name);
+        $str .= '<fieldset><legend><span class="visually-hidden">' . s($this->field->name);
         if ($this->field->required) {
             $str .= '$nbsp;' . get_string('requiredelement', 'form');
             $str .= '</span></legend>';
@@ -207,7 +207,7 @@ class data_field_checkbox extends data_field_base {
 
     function display_browse_field($recordid, $template) {
         $content = $this->get_data_content($recordid);
-        if (!$content || empty($content->content)) {
+        if (!$content || !isset($content->content)) {
             return '';
         }
 

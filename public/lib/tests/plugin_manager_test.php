@@ -29,8 +29,9 @@ use testable_plugininfo_base;
  * @category  test
  * @copyright 2013 Petr Skoda {@link http://skodak.org}
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers \core_plugin_manager
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_plugin_manager::class)]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\core\plugininfo\orphaned::class, 'get_plugins')]
 final class plugin_manager_test extends \advanced_testcase {
 
     use fake_plugins_test_trait;
@@ -66,6 +67,104 @@ final class plugin_manager_test extends \advanced_testcase {
         // Make sure there are no warnings or errors.
         core_plugin_manager::reset_caches();
         testable_core_plugin_manager::reset_caches();
+    }
+
+    public function test_phpunit_restore_restores_initial_caches(): void {
+        $this->resetAfterTest();
+
+        $pluginmanager = core_plugin_manager::instance();
+        $properties = [
+            'presentplugins',
+            'plugintypes',
+            'subpluginsinfo',
+        ];
+        $baseline = [];
+        foreach ($properties as $propertyname) {
+            $property = new \ReflectionProperty(\core\plugin_manager::class, $propertyname);
+            $baseline[$propertyname] = $property->getValue($pluginmanager);
+            $property->setValue($pluginmanager, null);
+        }
+
+        core_plugin_manager::phpunit_restore();
+        $pluginmanager = core_plugin_manager::instance();
+
+        foreach ($properties as $propertyname) {
+            $property = new \ReflectionProperty(\core\plugin_manager::class, $propertyname);
+            $this->assertEquals($baseline[$propertyname], $property->getValue($pluginmanager));
+        }
+    }
+
+    public function test_phpunit_restore_loads_current_enabled_plugins(): void {
+        $this->resetAfterTest();
+
+        core_plugin_manager::phpunit_restore();
+        set_config('auth', 'cas');
+
+        $this->assertArrayHasKey('cas', core_plugin_manager::instance()->get_enabled_plugins('auth'));
+    }
+
+    public function test_phpunit_restore_loads_current_installed_plugins(): void {
+        $this->resetAfterTest();
+
+        core_plugin_manager::phpunit_restore();
+        set_config('version', '1234567890', 'auth_cas');
+
+        $plugins = core_plugin_manager::instance()->get_installed_plugins('auth');
+        $this->assertArrayHasKey('cas', $plugins);
+        $this->assertEquals('1234567890', $plugins['cas']);
+    }
+
+    public function test_phpunit_restore_isolates_present_plugin_objects(): void {
+        $this->resetAfterTest();
+
+        core_plugin_manager::phpunit_restore();
+        $original = core_plugin_manager::instance()->get_present_plugins('mod')['forum'];
+        $version = $original->version;
+        $restored = null;
+
+        try {
+            core_plugin_manager::phpunit_init();
+            $original->version = 1;
+            core_plugin_manager::phpunit_restore();
+            $restored = core_plugin_manager::instance()->get_present_plugins('mod')['forum'];
+            $this->assertSame($version, $restored->version);
+
+            $restored->version = 2;
+            core_plugin_manager::phpunit_restore();
+            $this->assertSame($version, core_plugin_manager::instance()->get_present_plugins('mod')['forum']->version);
+        } finally {
+            $original->version = $version;
+            if ($restored !== null) {
+                $restored->version = $version;
+            }
+            core_plugin_manager::phpunit_restore();
+        }
+    }
+
+    /**
+     * Verify a full reset reloads plugin caches rather than restoring the bootstrap baseline.
+     */
+    public function test_phpunit_reset_can_reload_plugin_state(): void {
+        $this->resetAfterTest();
+
+        $component = 'aiplacement_courseassist';
+        set_config('enabled', 0, $component);
+        core_plugin_manager::phpunit_reset();
+        $plugininfo = core_plugin_manager::instance()->get_plugin_info($component);
+        $this->assertFalse($plugininfo->is_enabled());
+
+        set_config('enabled', 1, $component);
+        core_plugin_manager::phpunit_reset();
+        $plugininfo = core_plugin_manager::instance()->get_plugin_info($component);
+        $this->assertTrue($plugininfo->is_enabled());
+    }
+
+    public function test_phpunit_restore_preserves_child_class_singleton(): void {
+        $pluginmanager = testable_core_plugin_manager::instance();
+
+        core_plugin_manager::phpunit_restore();
+
+        $this->assertSame($pluginmanager, testable_core_plugin_manager::instance());
     }
 
     /**
@@ -199,6 +298,21 @@ final class plugin_manager_test extends \advanced_testcase {
         }
     }
 
+    /**
+     * Tests that orphaned plugin info has a component.
+     */
+    public function test_orphaned_plugininfo_has_component(): void {
+        $this->resetAfterTest();
+
+        set_config('version', '2026070600', 'orphanexample_name');
+        core_plugin_manager::reset_caches();
+
+        $plugininfo = core_plugin_manager::instance()->get_plugin_info('orphanexample_name');
+
+        $this->assertInstanceOf(\core\plugininfo\orphaned::class, $plugininfo);
+        $this->assertSame('orphanexample_name', $plugininfo->component);
+    }
+
     public function test_get_subplugins_of_plugin(): void {
         global $CFG;
 
@@ -265,6 +379,11 @@ final class plugin_manager_test extends \advanced_testcase {
 
         $info = core_plugin_manager::instance()->get_plugin_info('editor_tiny');
         $this->assertInstanceOf('\core\plugininfo\editor', $info);
+    }
+
+    public function test_get_plugin_info_null_name(): void {
+        // The 'core' component (like 'moodle' and '') normalises to a null plugin name.
+        $this->assertNull(core_plugin_manager::instance()->get_plugin_info('core'));
     }
 
     public function test_can_uninstall_plugin(): void {
@@ -609,13 +728,13 @@ final class plugin_manager_test extends \advanced_testcase {
     /**
      * Tests for check_explicitly_supported function to ensure that versions are correctly reported.
      *
-     * @dataProvider check_explicitly_supported_provider
      * @param array|null $supported Supported versions to inject
      * @param string|int|null $incompatible Incompatible version to inject.
      * @param int $version Version to test
      * @param int $expected
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('check_explicitly_supported_provider')]
     public function test_explicitly_supported($supported, $incompatible, $version, $expected): void {
         $pluginman = testable_core_plugin_manager::instance();
 
@@ -720,9 +839,7 @@ final class plugin_manager_test extends \advanced_testcase {
         ];
     }
 
-    /**
-     * @dataProvider is_deleted_standard_plugin_provider
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('is_deleted_standard_plugin_provider')]
     public function test_is_deleted_standard_plugin(
         mixed $type,
         mixed $name,
@@ -762,9 +879,7 @@ final class plugin_manager_test extends \advanced_testcase {
         $this->assertFalse($plugins);
     }
 
-    /**
-     * @dataProvider standard_plugins_list_provider
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('standard_plugins_list_provider')]
     public function test_standard_plugins_list(
         string $type,
         array $expectedplugins,
@@ -805,9 +920,9 @@ final class plugin_manager_test extends \advanced_testcase {
     /**
      * Test core_plugin_manager when dealing with deprecated plugin (not subplugin) types.
      *
-     * @runInSeparateProcess
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
     public function test_plugin_manager_deprecated_plugintype(): void {
         $this->resetAfterTest();
 
@@ -869,9 +984,9 @@ final class plugin_manager_test extends \advanced_testcase {
     /**
      * Test core_plugin_manager when dealing with deprecated subplugin types.
      *
-     * @runInSeparateProcess
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
     public function test_plugin_manager_deprecated_subplugintype(): void {
         $this->resetAfterTest();
 
@@ -946,9 +1061,9 @@ final class plugin_manager_test extends \advanced_testcase {
     /**
      * Test core_plugin_manager when dealing with deleted plugin (not subplugin) types.
      *
-     * @runInSeparateProcess
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
     public function test_plugin_manager_deleted_plugintype(): void {
         $this->resetAfterTest();
 
@@ -1010,9 +1125,9 @@ final class plugin_manager_test extends \advanced_testcase {
     /**
      * Test core_plugin_manager when dealing with deleted subplugin types.
      *
-     * @runInSeparateProcess
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
     public function test_plugin_manager_deleted_subplugintype(): void {
         $this->resetAfterTest();
 

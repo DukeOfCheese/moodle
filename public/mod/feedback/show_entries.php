@@ -43,16 +43,18 @@ $courseid = optional_param('courseid', null, PARAM_INT);
 list($course, $cm) = get_course_and_cm_from_cmid($id, 'feedback');
 
 $baseurl = new moodle_url('/mod/feedback/show_entries.php', array('id' => $cm->id));
-$PAGE->set_url(new moodle_url($baseurl, array('userid' => $userid, 'showcompleted' => $showcompleted,
-        'delete' => $deleteid)));
+$PAGE->set_url(
+    new moodle_url(
+        $baseurl,
+        ['userid' => $userid, 'showcompleted' => $showcompleted, 'delete' => $deleteid],
+    )
+);
 $context = context_module::instance($cm->id);
 
 require_login($course, true, $cm);
 $feedback = $PAGE->activityrecord;
 
 require_capability('mod/feedback:viewreports', $context);
-
-$actionbar = new \mod_feedback\output\responses_action_bar($cm->id, $baseurl);
 
 if ($deleteid) {
     // This is a request to delete a reponse.
@@ -87,6 +89,7 @@ if ($data = $courseselectform->get_data()) {
 // Print the page header.
 navigation_node::override_active_url($baseurl);
 $PAGE->set_heading($course->fullname);
+$PAGE->set_show_navigation_footer(false);
 
 /** @var \mod_feedback\output\renderer $renderer */
 $renderer = $PAGE->get_renderer('mod_feedback');
@@ -101,8 +104,14 @@ $PAGE->activityheader->set_attrs([
 ]);
 
 echo $OUTPUT->header();
-echo $renderer->main_action_bar($actionbar);
-echo $OUTPUT->heading(get_string('show_entries', 'mod_feedback'), 3);
+$headinglevel = $PAGE->activityheader->get_heading_level();
+// Only show the action bar for non-anonymous users.
+if ($feedback->anonymous == FEEDBACK_ANONYMOUS_NO && $course->id != SITEID) {
+    $actionbar = new \mod_feedback\output\responses_action_bar($cm, $baseurl);
+    echo $renderer->render($actionbar);
+} else {
+    echo $OUTPUT->heading(get_string('show_entries', 'mod_feedback'), $headinglevel);
+}
 
 /// Print the main part of the page
 ///////////////////////////////////////////////////////////////////////////
@@ -121,7 +130,7 @@ if ($userid || $showcompleted) {
                 $completedrecord->random_response . ' (' . get_string('anonymous', 'feedback') . ')';
     }
 
-    echo $OUTPUT->heading($responsetitle, 4);
+    echo $OUTPUT->heading($responsetitle, $headinglevel + 1);
 
     $form = new mod_feedback_complete_form(mod_feedback_complete_form::MODE_VIEW_RESPONSE,
             $feedbackstructure, 'feedback_viewresponse_form');
@@ -131,25 +140,35 @@ if ($userid || $showcompleted) {
             $responsestable->get_reponse_navigation_links($completedrecord) :
             $anonresponsestable->get_reponse_navigation_links($completedrecord);
 
-    echo html_writer::start_div('response_navigation');
+    echo html_writer::start_div('feedback_response_navigation');
 
-    $responsenavigation = [
-        'col1content' => '',
-        'col2content' => html_writer::link($returnurl, get_string('back'), ['class' => 'back_to_list']),
-        'col3content' => '',
+    // Add link to all responses as supplementary content to go to the main Responses page.
+    $PAGE->set_supplementary_content(
+        new action_link(
+            $returnurl,
+            get_string('gotoallresponses', 'mod_feedback'),
+        )
+    );
+
+    $buttons = [];
+    $buttons[] = [
+        'type' => 'prev',
+        'buttonicon' => 'i/previous',
+        'url' => $prevresponseurl ? $prevresponseurl->out(false) : null,
+        'title' => get_string('prevresponse', 'mod_feedback'),
+        'arialabel' => get_string('prevresponse', 'mod_feedback'),
+        'disabled' => !$prevresponseurl,
     ];
-
-    if ($prevresponseurl) {
-        $responsenavigation['col1content'] = html_writer::link($prevresponseurl, get_string('prev'), ['class' => 'prev_response']);
-    }
-
-    if ($nextresponseurl) {
-        $responsenavigation['col3content'] = html_writer::link($nextresponseurl, get_string('next'), ['class' => 'next_response']);
-    }
-
-    echo $OUTPUT->render_from_template('core/columns-1to1to1', $responsenavigation);
+    $buttons[] = [
+        'type' => 'next',
+        'buttonicon' => 'i/next',
+        'url' => $nextresponseurl ? $nextresponseurl->out(false) : null,
+        'title' => get_string('nextresponse', 'mod_feedback'),
+        'arialabel' => get_string('nextresponse', 'mod_feedback'),
+        'disabled' => !$nextresponseurl,
+    ];
+    echo $OUTPUT->render_from_template('mod_feedback/responses_navigation', ['navbuttons' => $buttons]);
     echo html_writer::end_div();
-
 } else {
     // Print the list of responses.
     $courseselectform->display();
@@ -162,7 +181,7 @@ if ($userid || $showcompleted) {
     // Show non-anonymous responses (always retrieve them even if current feedback is anonymous).
     $totalrows = $responsestable->get_total_responses_count();
     if (!$feedbackstructure->is_anonymous() || $totalrows) {
-        echo $OUTPUT->heading(get_string('non_anonymous_entries', 'feedback', $totalrows), 4);
+        echo $OUTPUT->heading(get_string('non_anonymous_entries', 'feedback', $totalrows), $headinglevel + 1);
         $responsestable->display();
     }
 
@@ -170,7 +189,7 @@ if ($userid || $showcompleted) {
     $feedbackstructure->shuffle_anonym_responses();
     $totalrows = $anonresponsestable->get_total_responses_count();
     if ($feedbackstructure->is_anonymous() || $totalrows) {
-        echo $OUTPUT->heading(get_string('anonymous_entries', 'feedback', $totalrows), 4);
+        echo $OUTPUT->heading(get_string('anonymous_entries', 'feedback', $totalrows), $headinglevel + 1);
         $anonresponsestable->display();
     }
 

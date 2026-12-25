@@ -28,7 +28,7 @@ import {getFilePicker} from 'editor_tiny/options';
 import {ImageInsert} from './imageinsert';
 import {ImageDetails} from './imagedetails';
 import {prefetchStrings} from 'core/prefetch';
-import {getString} from 'core/str';
+import {getString, getStrings} from 'core/str';
 import {
     body,
     footer,
@@ -156,8 +156,24 @@ export default class MediaImage {
         image.addEventListener('load', async() => {
             const currentImageData = await this.getCurrentImageData();
             let templateContext = await this.getTemplateContext(currentImageData);
-            templateContext.sizecustomhelpicon = {text: await getString('sizecustom_help', 'tiny_media')};
-            templateContext.alttexthelpicon = {text: await getString('alttext_help', 'tiny_media')};
+            // Name each help button after the field it offers help for, rather than leaving the
+            // template to fall back to a generic name shared by every help button on the page.
+            const [sizecustomlabel, presentationlabel] = await getStrings([
+                {key: 'imagesize', component: 'tiny_media'},
+                {key: 'presentation', component: 'tiny_media'},
+            ]);
+            const [sizecustomname, alttextname] = await getStrings([
+                {key: 'helpprefix2', component: 'core', param: sizecustomlabel},
+                {key: 'helpprefix2', component: 'core', param: presentationlabel},
+            ]);
+            templateContext.sizecustomhelpicon = {
+                text: await getString('sizecustom_help', 'tiny_media'),
+                alt: sizecustomname,
+            };
+            templateContext.alttexthelpicon = {
+                text: await getString('alttext_help', 'tiny_media'),
+                alt: alttextname,
+            };
             templateContext.bodyTemplate = Selectors.IMAGE.template.body.insertImageDetailsBody;
             templateContext.footerTemplate = Selectors.IMAGE.template.footer.insertImageDetailsFooter;
             templateContext.selector = Selectors.IMAGE.type;
@@ -204,19 +220,29 @@ export default class MediaImage {
         };
 
         const getImageHeight = (image) => {
-            if (!isPercentageValue(String(image.height))) {
-                return parseInt(image.height, 10);
+            // Values for the height attribute can be in pixels, percentage or null.
+            const heightAttr = image.getAttribute('height');
+            // For percentage-based heights, fall back to the rendered pixel height to preserve the previous behaviour.
+            // Properly supporting percentage dimensions should be handled in a separate issue.
+            if (heightAttr === null || isPercentageValue(heightAttr)) {
+                return image.height;
             }
 
-            return image.height;
+            const height = parseInt(heightAttr, 10);
+            return Number.isNaN(height) ? image.height : height;
         };
 
         const getImageWidth = (image) => {
-            if (!isPercentageValue(String(image.width))) {
-                return parseInt(image.width, 10);
+            // Values for the width attribute can be in pixels, percentage or null.
+            const widthAttr = image.getAttribute('width');
+            // For percentage-based widths, fall back to the rendered pixel width to preserve the previous behaviour.
+            // Properly supporting percentage dimensions should be handled in a separate issue.
+            if (widthAttr === null || isPercentageValue(widthAttr)) {
+                return image.width;
             }
 
-            return image.width;
+            const width = parseInt(widthAttr, 10);
+            return Number.isNaN(width) ? image.width : width;
         };
 
         // Get the current selection.

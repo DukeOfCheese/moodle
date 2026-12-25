@@ -29,8 +29,13 @@ use mod_data\local\exporter\utils;
  * @author     Philipp Memmel
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\mod_data\local\exporter\entries_exporter::class)]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\mod_data\local\exporter\entries_exporter::class, 'get_records_count')]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\mod_data\local\exporter\entries_exporter::class, 'send_file')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\mod_data\local\exporter\csv_entries_exporter::class)]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\mod_data\local\exporter\utils::class, 'data_exportdata')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\mod_data\local\exporter\ods_entries_exporter::class)]
 final class entries_export_test extends \advanced_testcase {
-
     /**
      * Get the test data.
      *
@@ -93,15 +98,10 @@ final class entries_export_test extends \advanced_testcase {
      *
      * It also includes more general testing of the functionality of the entries_exporter the csv_entries_exporter
      * is inheriting from.
-     *
-     * @covers \mod_data\local\exporter\entries_exporter
-     * @covers \mod_data\local\exporter\entries_exporter::get_records_count()
-     * @covers \mod_data\local\exporter\entries_exporter::send_file()
-     * @covers \mod_data\local\exporter\csv_entries_exporter
-     * @covers \mod_data\local\exporter\utils::data_exportdata
      */
     public function test_export_csv(): void {
-        global $DB;
+        global $CFG, $DB;
+
         [
             'data' => $data,
             'cm' => $cm,
@@ -151,9 +151,9 @@ final class entries_export_test extends \advanced_testcase {
             // file stored in a file and picture field.
             // So we expect that this file has to have the same content as sample.png.
             // Also, the default value for the subdirectory in the zip archive containing the files is 'files/'.
-            'files/samplefile.png' => 'public/mod/data/field/picture/pix/sample.png',
-            'files/samplefile_1.png' => 'public/mod/data/field/picture/pix/sample.png',
-            'files/picturefile.png' => 'public/mod/data/field/picture/pix/sample.png',
+            'files/samplefile.png' => "{$CFG->root}/public/mod/data/field/picture/pix/sample.png",
+            'files/samplefile_1.png' => "{$CFG->root}/public/mod/data/field/picture/pix/sample.png",
+            'files/picturefile.png' => "{$CFG->root}/public/mod/data/field/picture/pix/sample.png",
             // By checking that the content of the exported csv is identical to the fixture file it is verified
             // that the filenames in the csv file correspond to the names of the exported file.
             // It also verifies that files with identical file names in different fields (or records) will be numbered
@@ -174,10 +174,67 @@ final class entries_export_test extends \advanced_testcase {
     }
 
     /**
+     * Tests that exported CSV values are identical to the strings returned by export_text_value(),
+     * including edge cases like the value "0" which must not be treated as empty.
+     */
+    public function test_export_csv_values_match_export_text_value(): void {
+        $this->resetAfterTest();
+
+        /** @var \mod_data_generator $generator */
+        $generator = $this->getDataGenerator()->get_plugin_generator('mod_data');
+        $course = $this->getDataGenerator()->create_course();
+        $this->setUser(get_admin());
+        $data = $generator->create_instance(['course' => $course->id]);
+
+        // Add a number field, a text field and a textarea field.
+        $fieldrecord = new \stdClass();
+        $fieldrecord->name = 'numberfield';
+        $fieldrecord->type = 'number';
+        $numberfield = $generator->create_field($fieldrecord, $data);
+
+        $fieldrecord->name = 'textfield';
+        $fieldrecord->type = 'text';
+        $textfield = $generator->create_field($fieldrecord, $data);
+
+        $fieldrecord->name = 'textareafield';
+        $fieldrecord->type = 'textarea';
+        $textareafield = $generator->create_field($fieldrecord, $data);
+
+        // Create an entry with edge-case values: "0" for number and text, and a complex HTML string for textarea.
+        $contents[$numberfield->field->id] = '0';
+        $contents[$textfield->field->id] = '0';
+        $htmlcontent = '<p>Hello &amp; <strong>World</strong>!</p><ul><li>Item "1"</li><li>Item \'2\'</li></ul>';
+        $contents[$textareafield->field->id] = $htmlcontent;
+        $generator->create_entry($data, $contents);
+
+        $manager = manager::create_from_instance($data);
+        $fields = $manager->get_fields();
+        $selectedfields = array_keys($fields);
+
+        $exporter = new csv_entries_exporter();
+        $exporter->set_export_file_name('testexportfile');
+
+        utils::data_exportdata(
+            dataid: $data->id,
+            fields: $fields,
+            selectedfields: $selectedfields,
+            exporter: $exporter,
+            includefiles: false
+        );
+
+        $csvcontent = $exporter->send_file(false);
+        $lines = explode("\n", trim($csvcontent));
+        // Second line is the data row.
+        $datarow = str_getcsv($lines[1], ',', '"', '');
+
+        // The value "0" must be preserved, not converted to an empty string.
+        $this->assertSame('0', $datarow[0]);
+        $this->assertSame('0', $datarow[1]);
+        $this->assertSame($htmlcontent, $datarow[2]);
+    }
+
+    /**
      * Tests specific ODS exporting functionality.
-     *
-     * @covers \mod_data\local\exporter\ods_entries_exporter
-     * @covers \mod_data\local\exporter\utils::data_exportdata
      */
     public function test_export_ods(): void {
         global $DB;

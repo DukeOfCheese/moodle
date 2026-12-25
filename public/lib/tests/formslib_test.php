@@ -292,6 +292,8 @@ final class formslib_test extends \advanced_testcase {
 
         $this->assertTag(array('tag'=>'input', 'id'=>'id_repeatradio_2_2',
             'attributes'=>array('type'=>'radio', 'name'=>'repeatradio[2]', 'value'=>'2')), $html);
+
+        $this->assertStringContainsString('Unnamed static element', $html);
     }
 
     public function test_settype_debugging_text(): void {
@@ -574,7 +576,7 @@ final class formslib_test extends \advanced_testcase {
         global $CFG;
         $this->resetAfterTest(true);
 
-        $CFG->theme = 'classic';
+        $CFG->theme = 'boost';
         $form = new formslib_multiple_modgrade_form();
         ob_start();
         $form->display();
@@ -602,7 +604,7 @@ final class formslib_test extends \advanced_testcase {
     public function test_persistantrreeze_element(): void {
         global $CFG;
         $this->resetAfterTest(true);
-        $CFG->theme = 'classic';
+        $CFG->theme = 'boost';
 
         $form = new formslib_persistantrreeze_element();
         ob_start();
@@ -690,6 +692,8 @@ class formslib_test_form extends moodleform {
             $this->_form->createElement('radio', 'repeatradio', 'Choose {no}', 'Two', 2),
         );
         $this->repeat_elements($repeatels, 3, array(), 'numradios', 'addradios');
+
+        $this->_form->addElement('static', null, 'Static label', 'Unnamed static element');
     }
 }
 

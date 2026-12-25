@@ -38,13 +38,13 @@ Feature: Undeployed H5P content should be only available to users that can deplo
     And I log in as "admin"
     And I navigate to "Users > Accounts > Browse list of users" in site administration
     And I press "Delete" action in the "Teacher 1" report row
-    And I click on "Delete" "button" in the "Delete user" "dialogue"
+    And I click on "Delete" "button" in the "Delete user Teacher 1?" "dialogue"
     And I should see "Deleted user Teacher 1"
 
   @javascript
   Scenario: A student I should not be able to see a package that has been deployed by a deleted user. Then if another user deploys the package, I can see it.
     Given I am on the "H5PPage" "page activity" page logged in as student1
-    And I switch to "h5p-iframe" class iframe
+    And I wait until "h5p-iframe" iframe is interactable and switch to it
     And I should see "This file can't be displayed"
     And I switch to the main frame
     And I log out
@@ -52,13 +52,13 @@ Feature: Undeployed H5P content should be only available to users that can deplo
     When I am on the "H5PPage" "page activity" page logged in as teacher2
     # Note the double switch to iframe is needed because the first iframe is the one that contains the H5P package and
     # the second iframe is the one that contains the H5P content.
-    And I switch to "h5p-iframe" class iframe
-    And I switch to "h5p-iframe" class iframe
+    And I wait until "h5p-iframe" iframe is interactable and switch to it
+    And I wait until "h5p-iframe" iframe is interactable and switch to it
     Then I should see "Of which countries are Berlin"
     And I switch to the main frame
     And I log out
     # Now student1 should be able to see the package.
     And I am on the "H5PPage" "page activity" page logged in as student1
-    And I switch to "h5p-iframe" class iframe
-    And I switch to "h5p-iframe" class iframe
+    And I wait until "h5p-iframe" iframe is interactable and switch to it
+    And I wait until "h5p-iframe" iframe is interactable and switch to it
     And I should see "Of which countries are Berlin"

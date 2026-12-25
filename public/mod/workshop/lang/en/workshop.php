@@ -37,6 +37,7 @@ $string['allocatedetails'] = 'expected: {$a->expected}<br />submitted: {$a->subm
 $string['allocation'] = 'Submission allocation';
 $string['allocationdone'] = 'Allocation done';
 $string['allocationerror'] = 'Allocation error';
+$string['allocationmethod'] = 'Allocation method';
 $string['allocationconfigured'] = 'Allocation configured';
 $string['allowedfiletypesforoverallfeedback'] = 'Feedback attachment allowed file types';
 $string['allowedfiletypesforoverallfeedback_help'] = 'Feedback attachment file types can be restricted by providing a list of allowed file types. If the field is left empty, then all file types are allowed.';
@@ -209,19 +210,19 @@ $string['latesubmissions_help'] = 'If enabled, an author may submit their work a
 $string['latesubmissionsallowed'] = 'Late submissions are allowed';
 $string['maxbytes'] = 'Maximum submission attachment size';
 $string['modulename'] = 'Workshop';
-$string['modulename_help'] = '###### Key features
-- Allow students to submit any kind of file or type directly into an online text editor
-- Create an assessment guide for students to review each other’s work
-- Provide example submissions so students can practise reviewing before assessing peers
-- Assign reviewers yourself, or let the system do it automatically
-- Give students two grades: one for their own work and one for their reviews of other students\' work
+$string['modulename_help'] = '#### Key features
+* Allow students to submit any kind of file or type directly into an online text editor
+* Create an assessment guide for students to review each other\'s work
+* Provide example submissions so students can practise reviewing before assessing peers
+* Assign reviewers yourself, or let the system do it automatically
+* Give students two grades: one for their own work and one for their reviews of other students\' work
 
-###### Ways to use it
-- Run a peer review exercise for essays or reports
-- Facilitate peer evaluation of presentations, designs, or portfolios
-- Use in large classes or MOOCs to manage feedback and grading at a large scale';
+#### Ways to use it
+* Run a peer review exercise for essays or reports
+* Facilitate peer evaluation of presentations, designs, or portfolios
+* Use in a large class or a Massive Open Online Course (MOOC) to manage feedback and grading at a large scale';
 $string['modulename_link'] = 'mod/workshop/view';
-$string['modulename_summary'] = 'Facilitate peer assessment. Students submit work and review each other’s submissions using criteria you define.';
+$string['modulename_summary'] = 'Facilitate peer assessment. Students submit work and review each other\'s submissions using criteria you define.';
 $string['modulenameplural'] = 'Workshops';
 $string['myassessments'] = 'My assessments';
 $string['mysubmission'] = 'My submission';
@@ -378,10 +379,10 @@ $string['submissionstart'] = 'Open for submissions from';
 $string['submissionstartevent'] = '{$a} opens for submissions';
 $string['submissionstartdatetime'] = 'Open for submissions from {$a->daydatetime} ({$a->distanceday})';
 $string['submissiontitle'] = 'Title';
-$string['submissiontypefileavailable'] = 'File attachment<span class="accesshide"> available</span>';
-$string['submissiontypefilerequired'] = '<span class="accesshide">File attachment </span>Required';
-$string['submissiontypetextavailable'] = 'Online text<span class="accesshide"> available</span>';
-$string['submissiontypetextrequired'] = '<span class="accesshide">Online text </span>Required';
+$string['submissiontypefileavailable'] = 'File attachment<span class="visually-hidden"> available</span>';
+$string['submissiontypefilerequired'] = '<span class="visually-hidden">File attachment </span>Required';
+$string['submissiontypetextavailable'] = 'Online text<span class="visually-hidden"> available</span>';
+$string['submissiontypetextrequired'] = '<span class="visually-hidden">Online text </span>Required';
 $string['submissiontypedisabled'] = 'This submission type is disabled for this workshop.';
 $string['submissiontypes'] = 'Submission types';
 $string['submissionsreport'] = 'Workshop submissions report';

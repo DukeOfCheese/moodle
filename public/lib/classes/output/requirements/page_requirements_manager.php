@@ -337,6 +337,11 @@ class page_requirements_manager {
                 'templaterev'           => $this->get_templaterev(),
                 'siteId'                => (int) SITEID,
                 'userId'                => (int) $USER->id,
+                'currentlogin'          => !empty($USER->currentlogin) ? (int) $USER->currentlogin : null,
+                'deprecationignorelist'       => !empty($CFG->jsdeprecationignorelist) ? $CFG->jsdeprecationignorelist : [],
+                'traceId'               => \core\telemetry::get_trace_parent_id(),
+                'batchFetchRequests'    => $CFG->batch_fetch_requests ?? true,
+                'batchApiAssetRequests' => (bool) ($CFG->batch_api_asset_requests ?? false),
             ];
             if ($CFG->debugdeveloper) {
                 $this->M_cfg['developerdebug'] = true;
@@ -402,6 +407,9 @@ class page_requirements_manager {
                 'regions' => $page->blocks->get_regions(),
                 'pagehash' => $page->get_edited_page_hash(),
             ];
+            if ($page->has_set_url()) {
+                $params['pageurl'] = $page->url->out(false);
+            }
             if (!empty($page->cm->id)) {
                 $params['cmid'] = $page->cm->id;
             }
@@ -824,6 +832,7 @@ class page_requirements_manager {
                             ['referencesexist', 'repository'],
                             ['select', 'repository'],
                             ['invalidfiletypetitle', 'repository'],
+                            ['filenametoolongtitle', 'repository'],
                         ],
                     ];
                     break;
@@ -877,6 +886,9 @@ class page_requirements_manager {
                             ['maxareabytesreached', 'moodle'], ['serverconnection', 'error'],
                             ['changesmadereallygoaway', 'moodle'], ['complete', 'moodle'],
                             ['invalidfiletypetitle', 'repository'],
+                            ['filenametoolongtitle', 'repository'],
+                            ['upload_error_folders_not_supported', 'repository_upload'],
+                            ['upload_error_folders_not_supported_title', 'repository_upload'],
                         ],
                     ];
                     break;
@@ -1034,6 +1046,101 @@ class page_requirements_manager {
             return;
         }
         $this->skiplinks[$target] = $linktext;
+    }
+
+    /**
+     * Returns the import map script tag for React platform files.
+     *
+     * @return string
+     */
+    public function get_import_map(moodle_page $page): string {
+        $importmap = \core\di::get(import_map::class);
+
+        $importmap->set_default_loader(
+            \core\router\util::get_path_for_callable(
+                [\core\route\controller\esm_controller::class, 'serve'],
+                [
+                    'revision' => $this->get_jsrev(),
+                    'scriptpath' => '',
+                ]
+            ),
+        );
+        $importmap->set_current_theme($page->theme->name);
+
+        $themes = core_component::get_all_plugins_list('theme');
+        $importmap->set_available_themes(array_keys($themes));
+
+        $importmapdata = $importmap->jsonSerialize();
+
+        // The importmap script tag must be emitted before any modulepreload link (or module
+        // script): browsers only honour an import map for specifier resolution if it is
+        // registered before the first module-related resource is processed. A modulepreload
+        // link emitted ahead of the importmap here would silently break bare specifier
+        // resolution ("react", "@moodlehq/design-system", ...) for every module on the page.
+        $output = html_writer::tag(
+            'script',
+            json_encode(
+                $importmapdata,
+                JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
+            ),
+            ['type' => 'importmap'],
+        );
+        $output .= $this->get_import_map_preload_links($importmap, $importmapdata);
+
+        return $output;
+    }
+
+    /**
+     * Return modulepreload link tags for the import map's explicitly preloadable entries.
+     *
+     * The ESM dependency graph is normally discovered one level at a time: the browser must
+     * fetch and parse each module before it learns which further modules that module imports.
+     * For a handful of foundational entries (the JS framework runtime and its themed design
+     * system entry point) the resolved URL is already known from the import map itself, so
+     * preloading them lets the browser start those fetches immediately in parallel with page
+     * parsing rather than waiting for import-graph discovery to reach them.
+     *
+     * Which entries qualify is a closed allowlist maintained on the import_map entries
+     * themselves (see import_map::get_preload_specifiers()), not a filter over specifier name
+     * shape: this deliberately excludes any import registered by a plugin via the
+     * before_import_map_config hook unless that plugin explicitly opts in, so third-party
+     * dependencies are not fetched on every page by default.
+     *
+     * @param import_map $importmap The import map instance the preload allowlist is read from.
+     * @param array $importmapdata The serialised import map data, as returned by import_map::jsonSerialize().
+     * @return string
+     */
+    protected function get_import_map_preload_links(import_map $importmap, array $importmapdata): string {
+        $output = '';
+        foreach ($importmap->get_preload_specifiers() as $specifier) {
+            if (!array_key_exists($specifier, $importmapdata['imports'])) {
+                continue;
+            }
+            $output .= html_writer::empty_tag('link', [
+                'rel' => 'modulepreload',
+                'href' => $importmapdata['imports'][$specifier],
+            ]);
+        }
+        return $output;
+    }
+
+    /**
+     * Returns the `<script>` tag used to load the React auto-init bundle for Mustache templates.
+     *
+     * This bundle scans the page for React placeholders rendered by Mustache and bootstraps
+     * the registered components automatically so that calling code does not need to add its own
+     * inline initialisation script.
+     *
+     * @return string Returns the script html to include the react auto init code
+     */
+    public function react_mustache_autoinit(): string {
+        return html_writer::tag(
+            tagname: 'script',
+            contents: 'import "@moodle/lms/core/reactAutoinit";',
+            attributes: [
+                'type' => 'module',
+            ],
+        );
     }
 
     /**
@@ -1483,6 +1590,19 @@ class page_requirements_manager {
             $output .= html_writer::script('', $this->js_fix_url('/lib/requirejs/require.js'));
         }
 
+        // RequireJS calls every callback waiting on a module in one loop. With its default error
+        // handler an exception in one callback ends that loop, and the callbacks after it never run.
+        // A custom handler makes RequireJS catch the exception, so the other callbacks still run.
+        // Throw the error again from a new task so it is still reported as an uncaught error.
+        $output .= html_writer::script(
+            'requirejs.onError = function(err) { setTimeout(function() { throw err; }); };'
+        );
+
+        $requirejshook = new \core\hook\output\before_requirejs_config();
+        \core\di::get(\core\hook\manager::class)->dispatch($requirejshook);
+
+        $output .= $this->get_requirejs_static_esm_map($requirejshook);
+
         // First include must be to a module with no dependencies, this prevents multiple requests.
         $prefix = <<<EOF
 M.util.js_pending("core/first");
@@ -1505,6 +1625,58 @@ EOF;
 
         $output .= html_writer::script($prefix . $prefetch . implode(";\n", $this->amdjscode) . $suffix);
         return $output;
+    }
+
+    /**
+     * Get additional RequireJS configuration to support loading ESM modules directly.
+     *
+     * @param \core\hook\output\before_requirejs_config $requirejshook
+     * @return string
+     */
+    protected function get_requirejs_static_esm_map(
+        \core\hook\output\before_requirejs_config $requirejshook,
+    ): string {
+        $requirejshook->add_requirejs_esm_map_entries([
+            'bootstrap' => 'bootstrap',
+            'bootstrap/dom/data' => 'bootstrap/dom/data',
+            'bootstrap/dom/event-handler' => 'bootstrap/dom/event-handler:default',
+            'bootstrap/dom/manipulator' => 'bootstrap/dom/manipulator:default',
+            'bootstrap/dom/selector-engine' => 'bootstrap/dom/selector-engine:default',
+            'bootstrap/util/backdrop' => 'bootstrap/util/backdrop:default',
+            'bootstrap/util/component-functions' => 'bootstrap/util/component-functions:default',
+            'bootstrap/util/config' => 'bootstrap/util/config:default',
+            'bootstrap/util/focustrap' => 'bootstrap/util/focustrap:default',
+            'bootstrap/util/index' => 'bootstrap/util/index:default',
+            'bootstrap/util/sanitizer' => 'bootstrap/util/sanitizer.js',
+            'bootstrap/util/scrollbar' => 'bootstrap/util/scrollbar:default',
+            'bootstrap/util/swipe' => 'bootstrap/util/swipe:default',
+            'bootstrap/util/template-factory' => 'bootstrap/util/template-factory:default',
+            'core/config' => '@moodle/lms/core/config:default',
+            'core/deprecated' => '@moodle/lms/core/deprecated:default',
+            'core/fetch' => '@moodle/lms/core/fetch:default',
+            'core/log' => '@moodle/lms/core/log:default',
+            'core/localstorage' => '@moodle/lms/core/storage:localStore',
+            'core/pending' => '@moodle/lms/core/pending:default',
+            'core/sessionstorage' => '@moodle/lms/core/storage:sessionStore',
+            'core/storagewrapper' => '@moodle/lms/core/storage:default',
+            'core/url' => '@moodle/lms/core/url',
+            'core/utils' => '@moodle/lms/core/utils',
+
+            // Map core/popper2 to the standard name loaded by ESM.
+            'core/popper2' => '@popperjs/core',
+            // Map the @popperjs/core module when loaded via AMD to load via ESM.
+            '@popperjs/core' => '@popperjs/core',
+        ]);
+
+        $maps = $requirejshook->get_requirejs_map();
+
+        foreach ($maps as $from => $staticmaps) {
+            $maps[$from] = array_map(fn ($to) => "core/esm!{$to}", $staticmaps);
+        }
+
+        $map = json_encode($maps, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
+
+        return html_writer::script("requirejs.config({map: {$map}});");
     }
 
     /**
@@ -1699,6 +1871,9 @@ EOF;
             $output .= html_writer::script($js);
         }
 
+        // Inject the ES module import map for bare specifier resolution.
+        $output .= $this->get_import_map($page);
+
         // Mark head sending done, it is not possible to anything there.
         $this->headdone = true;
 
@@ -1720,9 +1895,6 @@ EOF;
         // First the skip links.
         $output = $renderer->render_skip_links($this->skiplinks);
 
-        // Include the Polyfills.
-        $output .= html_writer::script('', $this->js_fix_url('/lib/polyfills/polyfill.js'));
-
         // YUI3 JS needs to be loaded early in the body. It should be cached well by the browser.
         $output .= $this->get_yui3lib_headcode();
 
@@ -1738,6 +1910,9 @@ EOF;
                 $output .= html_writer::script('', $url);
             }
         }
+
+        // Add the react auto initialisation script to mount react code from mustache templates.
+        $output .= $this->react_mustache_autoinit();
 
         // Then the clever trick for hiding of things not needed when JS works.
         $output .= html_writer::script("document.body.className += ' jsenabled';") . "\n";
@@ -1767,9 +1942,6 @@ EOF;
         // Add any global JS that needs to run on all pages.
         $this->js_call_amd('core/page_global', 'init');
         $this->js_call_amd('core/utility');
-        $this->js_call_amd('core/storage_validation', 'init', [
-            !empty($USER->currentlogin) ? (int) $USER->currentlogin : null
-        ]);
 
         // Call amd init functions.
         $output .= $this->get_amd_footercode();

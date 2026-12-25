@@ -28,8 +28,8 @@ use core_user\privacy\provider;
  * @package core_user
  * @copyright  2018 Adrian Greeve <adrian@moodle.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers \core_user\privacy\provider
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_user\privacy\provider::class)]
 final class provider_test extends provider_testcase {
     public static function setUpBeforeClass(): void {
         global $CFG;
@@ -75,9 +75,8 @@ final class provider_test extends provider_testcase {
 
         // Make sure that the password history only returns a count.
         $history = $writer->get_data([get_string('privacy:passwordhistorypath', 'user')]);
-        $objectcount = new \ArrayObject($history);
         // This object should only have one property.
-        $this->assertCount(1, $objectcount);
+        $this->assertCount(1, (array) $history);
         $this->assertEquals(1, $history->password_history_count);
 
         // Password resets should have two fields - timerequested and timererequested.

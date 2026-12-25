@@ -40,6 +40,7 @@ putenv('BEHAT_CLI=0');
 // Basic functions.
 require_once(__DIR__ . '/../../../../lib/clilib.php');
 require_once(__DIR__ . '/../../../../lib/behat/lib.php');
+require_once(dirname(__DIR__, 5) . '/vendor/autoload.php');
 
 // CLI options.
 list($options, $unrecognized) = cli_get_params(
@@ -57,6 +58,7 @@ list($options, $unrecognized) = cli_get_params(
         'optimize-runs' => '',
         'add-core-features-to-theme' => false,
         'axe'         => true,
+        'colourmode'  => '',
         'scss-deprecations' => false,
         'no-icon-deprecations' => false,
     ),
@@ -196,6 +198,9 @@ if ($options['install']) {
 
     // Configure axe according to option.
     behat_config_manager::set_behat_run_config_value('axe', $options['axe']);
+
+    // Define the colour mode the tests run in, for themes which support them.
+    behat_config_manager::set_behat_run_config_value('colourmode', $options['colourmode']);
 
     // Define whether to run Behat with SCSS deprecation checks.
     behat_config_manager::set_behat_run_config_value('scss-deprecations', $options['scss-deprecations']);

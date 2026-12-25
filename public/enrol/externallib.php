@@ -103,6 +103,7 @@ class core_enrol_external extends external_api {
         $groupid        = 0;
         $onlyactive     = false;
         $userfields     = array();
+        $includeinitials = false;
         $limitfrom = 0;
         $limitnumber = 0;
         foreach ($params['options'] as $option) {
@@ -115,8 +116,12 @@ class core_enrol_external extends external_api {
                     break;
                 case 'userfields':
                     $thefields = explode(',', $option['value']);
-                    foreach ($thefields as $f) {
-                        $userfields[] = clean_param($f, PARAM_ALPHANUMEXT);
+                    foreach ($thefields as $field) {
+                        $clean = clean_param($field, PARAM_ALPHANUMEXT);
+                        if ($clean === '') {
+                            continue;
+                        }
+                        $userfields[] = $clean;
                     }
                     break;
                 case 'limitfrom' :
@@ -163,6 +168,17 @@ class core_enrol_external extends external_api {
 
             // To see the permissions of others role:review capability is required.
             require_capability('moodle/role:review', $coursecontext);
+            // Decide when to include initials.
+            if (empty($userfields)) {
+                $includeinitials = true;
+            } else {
+                $key = array_search('initials', $userfields, true);
+                if ($key !== false) {
+                    unset($userfields[$key]);
+                    $includeinitials = true;
+                }
+            }
+
             foreach ($coursecapability['capabilities'] as $capability) {
                 $courseusers['courseid'] = $courseid;
                 $courseusers['capability'] = $capability;
@@ -179,7 +195,10 @@ class core_enrol_external extends external_api {
                 $enrolledusers = $DB->get_recordset_sql($sql, $enrolledparams, $limitfrom, $limitnumber);
                 $users = array();
                 foreach ($enrolledusers as $courseuser) {
-                    if ($userdetails = user_get_user_details($courseuser, $course, $userfields)) {
+                    if ($userdetails = \core\user::get_user_details($courseuser, $course, $userfields)) {
+                        if ($includeinitials) {
+                            $userdetails['initials'] = core_user::get_initials($courseuser);
+                        }
                         $users[] = $userdetails;
                     }
                 }
@@ -198,80 +217,185 @@ class core_enrol_external extends external_api {
      * @since Moodle 2.4
      */
     public static function get_enrolled_users_with_capability_returns() {
-        return  new external_multiple_structure( new external_single_structure (
-                array (
+        return  new external_multiple_structure(
+            new external_single_structure(
+                [
                     'courseid' => new external_value(PARAM_INT, 'Course ID number in the Moodle course table'),
                     'capability' => new external_value(PARAM_CAPABILITY, 'Capability name'),
                     'users' => new external_multiple_structure(
                         new external_single_structure(
-                array(
-                    'id'    => new external_value(PARAM_INT, 'ID of the user'),
-                    'username'    => new external_value(PARAM_RAW, 'Username', VALUE_OPTIONAL),
-                    'firstname'   => new external_value(PARAM_NOTAGS, 'The first name(s) of the user', VALUE_OPTIONAL),
-                    'lastname'    => new external_value(PARAM_NOTAGS, 'The family name of the user', VALUE_OPTIONAL),
-                    'fullname'    => new external_value(PARAM_NOTAGS, 'The fullname of the user'),
-                    'email'       => new external_value(PARAM_TEXT, 'Email address', VALUE_OPTIONAL),
-                    'address'     => new external_value(PARAM_TEXT, 'Postal address', VALUE_OPTIONAL),
-                    'phone1'      => new external_value(PARAM_NOTAGS, 'Phone 1', VALUE_OPTIONAL),
-                    'phone2'      => new external_value(PARAM_NOTAGS, 'Phone 2', VALUE_OPTIONAL),
-                    'department'  => new external_value(PARAM_TEXT, 'department', VALUE_OPTIONAL),
-                    'institution' => new external_value(PARAM_TEXT, 'institution', VALUE_OPTIONAL),
-                    'interests'   => new external_value(PARAM_TEXT, 'user interests (separated by commas)', VALUE_OPTIONAL),
-                    'firstaccess' => new external_value(PARAM_INT, 'first access to the site (0 if never)', VALUE_OPTIONAL),
-                    'lastaccess'  => new external_value(PARAM_INT, 'last access to the site (0 if never)', VALUE_OPTIONAL),
-                    'lastcourseaccess'  => new external_value(PARAM_INT, 'last access to the course (0 if never)', VALUE_OPTIONAL),
-                    'description' => new external_value(PARAM_RAW, 'User profile description', VALUE_OPTIONAL),
-                    'descriptionformat' => new external_value(PARAM_INT, 'User profile description format', VALUE_OPTIONAL),
-                    'city'        => new external_value(PARAM_NOTAGS, 'Home city of the user', VALUE_OPTIONAL),
-                    'country'     => new external_value(PARAM_ALPHA, 'Country code of the user, such as AU or CZ', VALUE_OPTIONAL),
-                    'profileimageurlsmall' => new external_value(PARAM_URL, 'User image profile URL - small', VALUE_OPTIONAL),
-                    'profileimageurl' => new external_value(PARAM_URL, 'User image profile URL - big', VALUE_OPTIONAL),
-                    'customfields' => new external_multiple_structure(
-                        new external_single_structure(
-                            array(
-                                'type'  => new external_value(PARAM_ALPHANUMEXT, 'The type of the custom field'),
-                                'value' => new external_value(PARAM_RAW, 'The value of the custom field'),
-                                'name' => new external_value(PARAM_RAW, 'The name of the custom field'),
-                                'shortname' => new external_value(PARAM_RAW, 'The shortname of the custom field'),
-                            )
-                        ), 'User custom fields (also known as user profil fields)', VALUE_OPTIONAL),
-                    'groups' => new external_multiple_structure(
-                        new external_single_structure(
-                            array(
-                                'id'  => new external_value(PARAM_INT, 'group id'),
-                                'name' => new external_value(PARAM_RAW, 'group name'),
-                                'description' => new external_value(PARAM_RAW, 'group description'),
-                            )
-                        ), 'user groups', VALUE_OPTIONAL),
-                    'roles' => new external_multiple_structure(
-                        new external_single_structure(
-                            array(
-                                'roleid'       => new external_value(PARAM_INT, 'role id'),
-                                'name'         => new external_value(PARAM_RAW, 'role name'),
-                                'shortname'    => new external_value(PARAM_ALPHANUMEXT, 'role shortname'),
-                                'sortorder'    => new external_value(PARAM_INT, 'role sortorder')
-                            )
-                        ), 'user roles', VALUE_OPTIONAL),
-                    'preferences' => new external_multiple_structure(
-                        new external_single_structure(
-                            array(
-                                'name'  => new external_value(PARAM_RAW, 'The name of the preferences'),
-                                'value' => new external_value(PARAM_RAW, 'The value of the custom field'),
-                            )
-                    ), 'User preferences', VALUE_OPTIONAL),
-                    'enrolledcourses' => new external_multiple_structure(
-                        new external_single_structure(
-                            array(
-                                'id'  => new external_value(PARAM_INT, 'Id of the course'),
-                                'fullname' => new external_value(PARAM_RAW, 'Fullname of the course'),
-                                'shortname' => new external_value(PARAM_RAW, 'Shortname of the course')
-                            )
-                    ), 'Courses where the user is enrolled - limited by which courses the user is able to see', VALUE_OPTIONAL)
-                )
-                        ), 'List of users that are enrolled in the course and have the specified capability'),
-                    )
-                )
-            );
+                            [
+                                'id' => new external_value(
+                                    PARAM_INT,
+                                    'ID of the user'
+                                ),
+                                'username' => new external_value(
+                                    PARAM_RAW,
+                                    'Username',
+                                    VALUE_OPTIONAL
+                                ),
+                                'firstname' => new external_value(
+                                    PARAM_NOTAGS,
+                                    'The first name(s) of the user',
+                                    VALUE_OPTIONAL
+                                ),
+                                'lastname' => new external_value(
+                                    PARAM_NOTAGS,
+                                    'The family name of the user',
+                                    VALUE_OPTIONAL
+                                ),
+                                'initials' => new external_value(
+                                    PARAM_NOTAGS,
+                                    'The initials of the user',
+                                    VALUE_OPTIONAL
+                                ),
+                                'fullname' => new external_value(
+                                    PARAM_NOTAGS,
+                                    'The fullname of the user'
+                                ),
+                                'email' => new external_value(
+                                    PARAM_TEXT,
+                                    'Email address',
+                                    VALUE_OPTIONAL
+                                ),
+                                'address' => new external_value(
+                                    PARAM_TEXT,
+                                    'Postal address',
+                                    VALUE_OPTIONAL
+                                ),
+                                'phone1' => new external_value(
+                                    PARAM_NOTAGS,
+                                    'Phone 1',
+                                    VALUE_OPTIONAL
+                                ),
+                                'phone2' => new external_value(
+                                    PARAM_NOTAGS,
+                                    'Phone 2',
+                                    VALUE_OPTIONAL
+                                ),
+                                'department' => new external_value(
+                                    PARAM_TEXT,
+                                    'department',
+                                    VALUE_OPTIONAL
+                                ),
+                                'institution' => new external_value(
+                                    PARAM_TEXT,
+                                    'institution',
+                                    VALUE_OPTIONAL
+                                ),
+                                'interests' => new external_value(
+                                    PARAM_TEXT,
+                                    'user interests (separated by commas)',
+                                    VALUE_OPTIONAL
+                                ),
+                                'firstaccess' => new external_value(
+                                    PARAM_INT,
+                                    'first access to the site (0 if never)',
+                                    VALUE_OPTIONAL
+                                ),
+                                'lastaccess' => new external_value(
+                                    PARAM_INT,
+                                    'last access to the site (0 if never)',
+                                    VALUE_OPTIONAL
+                                ),
+                                'lastcourseaccess' => new external_value(
+                                    PARAM_INT,
+                                    'last access to the course (0 if never)',
+                                    VALUE_OPTIONAL
+                                ),
+                                'description' => new external_value(
+                                    PARAM_RAW,
+                                    'User profile description',
+                                    VALUE_OPTIONAL
+                                ),
+                                'descriptionformat' => new external_value(
+                                    PARAM_INT,
+                                    'User profile description format',
+                                    VALUE_OPTIONAL
+                                ),
+                                'city' => new external_value(
+                                    PARAM_NOTAGS,
+                                    'Home city of the user',
+                                    VALUE_OPTIONAL
+                                ),
+                                'country' => new external_value(
+                                    PARAM_ALPHA,
+                                    'Country code of the user, such as AU or CZ',
+                                    VALUE_OPTIONAL
+                                ),
+                                'profileimageurlsmall' => new external_value(
+                                    PARAM_URL,
+                                    'User image profile URL - small',
+                                    VALUE_OPTIONAL
+                                ),
+                                'profileimageurl' => new external_value(
+                                    PARAM_URL,
+                                    'User image profile URL - big',
+                                    VALUE_OPTIONAL
+                                ),
+                                'customfields' => new external_multiple_structure(
+                                    new external_single_structure(
+                                        [
+                                            'type' => new external_value(PARAM_ALPHANUMEXT, 'The type of the custom field'),
+                                            'value' => new external_value(PARAM_RAW, 'The value of the custom field'),
+                                            'name' => new external_value(PARAM_RAW, 'The name of the custom field'),
+                                            'shortname' => new external_value(PARAM_RAW, 'The shortname of the custom field'),
+                                        ]
+                                    ),
+                                    'User custom fields (also known as user profil fields)',
+                                    VALUE_OPTIONAL
+                                ),
+                                'groups' => new external_multiple_structure(
+                                    new external_single_structure(
+                                        [
+                                            'id' => new external_value(PARAM_INT, 'group id'),
+                                            'name' => new external_value(PARAM_RAW, 'group name'),
+                                            'description' => new external_value(PARAM_RAW, 'group description'),
+                                        ]
+                                    ),
+                                    'user groups',
+                                    VALUE_OPTIONAL
+                                ),
+                                'roles' => new external_multiple_structure(
+                                    new external_single_structure(
+                                        [
+                                            'roleid' => new external_value(PARAM_INT, 'role id'),
+                                            'name' => new external_value(PARAM_RAW, 'role name'),
+                                            'shortname' => new external_value(PARAM_ALPHANUMEXT, 'role shortname'),
+                                            'sortorder' => new external_value(PARAM_INT, 'role sortorder'),
+                                        ]
+                                    ),
+                                    'user roles',
+                                    VALUE_OPTIONAL
+                                ),
+                                'preferences' => new external_multiple_structure(
+                                    new external_single_structure(
+                                        [
+                                            'name' => new external_value(PARAM_RAW, 'The name of the preferences'),
+                                            'value' => new external_value(PARAM_RAW, 'The value of the custom field'),
+                                        ]
+                                    ),
+                                    'User preferences',
+                                    VALUE_OPTIONAL
+                                ),
+                                'enrolledcourses' => new external_multiple_structure(
+                                    new external_single_structure(
+                                        [
+                                            'id' => new external_value(PARAM_INT, 'Id of the course'),
+                                            'fullname' => new external_value(PARAM_RAW, 'Fullname of the course'),
+                                            'shortname' => new external_value(PARAM_RAW, 'Shortname of the course'),
+                                        ]
+                                    ),
+                                    'Courses where the user is enrolled - limited by which courses the user is able to see',
+                                    VALUE_OPTIONAL
+                                ),
+                            ]
+                        ),
+                        'List of users that are enrolled in the course and have the specified capability'
+                    ),
+                ]
+            )
+        );
     }
 
     /**
@@ -345,7 +469,7 @@ class core_enrol_external extends external_api {
             }
 
             // If viewing details of another user, then we must be able to view participants as well as profile of that user.
-            if (!$sameuser && (!course_can_view_participants($context) || !user_can_view_profile($user, $course))) {
+            if (!$sameuser && (!course_can_view_participants($context) || !\core\user::can_view_profile($user, $course))) {
                 continue;
             }
 
@@ -589,7 +713,7 @@ class core_enrol_external extends external_api {
             // The user we are looking at is not in this course yet though - but we only fetch the minimal set of
             // user records, and the user has been validated to have course:enrolreview in this course. Otherwise
             // there is no way to find users who aren't in the course in order to enrol them.
-            if ($userdetails = user_get_user_details($user, $course, $requiredfields)) {
+            if ($userdetails = \core\user::get_user_details($user, $course, $requiredfields)) {
                 // For custom fields, only return the ones we actually need.
                 if ($customprofilefields && array_key_exists('customfields', $userdetails)) {
                     foreach ($userdetails['customfields'] as $key => $data) {
@@ -599,6 +723,7 @@ class core_enrol_external extends external_api {
                     }
                     $userdetails['customfields'] = array_values($userdetails['customfields']);
                 }
+                $userdetails['initials'] = core_user::get_initials($user);
                 $results[] = $userdetails;
             }
         }
@@ -698,7 +823,8 @@ class core_enrol_external extends external_api {
                 \core_user\fields::get_identity_fields($context, false)
         );
         foreach ($users['users'] as $user) {
-            if ($userdetails = user_get_user_details($user, $course, $requiredfields)) {
+            if ($userdetails = \core\user::get_user_details($user, $course, $requiredfields)) {
+                $userdetails['initials'] = core_user::get_initials($user);
                 $results[] = $userdetails;
             }
         }
@@ -765,7 +891,7 @@ class core_enrol_external extends external_api {
      * @return array An array of users
      */
     public static function get_enrolled_users($courseid, $options = []) {
-        global $CFG, $USER, $DB;
+        global $CFG, $USER, $DB, $PAGE;
 
         require_once($CFG->dirroot . '/course/lib.php');
         require_once($CFG->dirroot . "/user/lib.php");
@@ -782,6 +908,7 @@ class core_enrol_external extends external_api {
         $onlyactive     = false;
         $onlysuspended  = false;
         $userfields     = [];
+        $includeinitials = false;
         $limitfrom = 0;
         $limitnumber = 0;
         $sortby = 'us.id';
@@ -803,8 +930,12 @@ class core_enrol_external extends external_api {
                     break;
                 case 'userfields':
                     $thefields = explode(',', $option['value']);
-                    foreach ($thefields as $f) {
-                        $userfields[] = clean_param($f, PARAM_ALPHANUMEXT);
+                    foreach ($thefields as $field) {
+                        $clean = clean_param($field, PARAM_ALPHANUMEXT);
+                        if ($clean === '') {
+                            continue;
+                        }
+                        $userfields[] = $clean;
                     }
                     break;
                 case 'limitfrom' :
@@ -853,6 +984,16 @@ class core_enrol_external extends external_api {
         }
 
         course_require_view_participants($context);
+        // Decide when to include initials.
+        if (empty($userfields)) {
+            $includeinitials = true;
+        } else {
+            $key = array_search('initials', $userfields, true);
+            if ($key !== false) {
+                unset($userfields[$key]);
+                $includeinitials = true;
+            }
+        }
 
         // to overwrite this parameter, you need role:review capability
         if ($withcapability) {
@@ -903,9 +1044,20 @@ class core_enrol_external extends external_api {
         $users = [];
         foreach ($enrolledusers as $user) {
             context_helper::preload_from_record($user);
-            if ($userdetails = user_get_user_details($user, $course, $userfields)) {
-                $users[] = $userdetails;
+            $userdetails = \core\user::get_user_details($user, $course, $userfields);
+            if (!$userdetails) {
+                $userdetails = [
+                    'id' => $user->id,
+                    'fullname' => fullname($user),
+                ];
+                $userpicture = new user_picture($user);
+                $userpicture->size = 1;
+                $userdetails['profileimageurl'] = $userpicture->get_url($PAGE)->out(false);
             }
+            if ($includeinitials) {
+                $userdetails['initials'] = core_user::get_initials($user);
+            }
+            $users[] = $userdetails;
         }
         $enrolledusers->close();
 
@@ -925,6 +1077,7 @@ class core_enrol_external extends external_api {
                     'username'    => new external_value(PARAM_RAW, 'Username policy is defined in Moodle security config', VALUE_OPTIONAL),
                     'firstname'   => new external_value(PARAM_NOTAGS, 'The first name(s) of the user', VALUE_OPTIONAL),
                     'lastname'    => new external_value(PARAM_NOTAGS, 'The family name of the user', VALUE_OPTIONAL),
+                    'initials'    => new external_value(PARAM_NOTAGS, 'The initials of the user', VALUE_OPTIONAL),
                     'fullname'    => new external_value(PARAM_NOTAGS, 'The fullname of the user'),
                     'email'       => new external_value(PARAM_TEXT, 'An email address - allow email as root@localhost', VALUE_OPTIONAL),
                     'address'     => new external_value(PARAM_TEXT, 'Postal address', VALUE_OPTIONAL),
@@ -1095,7 +1248,7 @@ class core_enrol_external extends external_api {
         $mform = new enrol_user_enrolment_form(null, $customformdata, 'post', '', null, true, $data);
 
         if ($validateddata = $mform->get_data()) {
-            if (!empty($validateddata->duration) && $validateddata->timeend == 0) {
+            if (!empty($validateddata->timestart) && !empty($validateddata->duration) && $validateddata->timeend == 0) {
                 $validateddata->timeend = $validateddata->timestart + $validateddata->duration;
             }
             require_once($CFG->dirroot . '/enrol/locallib.php');

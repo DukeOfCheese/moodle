@@ -75,13 +75,13 @@ final class custom_completion_test extends advanced_testcase {
     /**
      * Test for get_state().
      *
-     * @dataProvider get_state_provider
      * @param string $rule The custom completion condition.
      * @param int $rulevalue The custom completion rule value.
      * @param mixed $uservalue The database value returned when checking the rule for the user.
      * @param int|null $status Expected completion status for the rule.
      * @param string|null $exception Expected exception.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_state_provider')]
     public function test_get_state(string $rule, int $rulevalue, $uservalue, ?int $status, ?string $exception): void {
         global $DB;
 
@@ -99,17 +99,13 @@ final class custom_completion_test extends advanced_testcase {
         // Build a mock cm_info instance.
         $mockcminfo = $this->getMockBuilder(cm_info::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['__get'])
+            ->onlyMethods(['get_custom_data'])
             ->getMock();
 
-        // Mock the return of the magic getter method when fetching the cm_info object's
-        // customdata and instance values.
+        // Mock the return of the get_custom_data method when fetching the cm_info object's customdata.
         $mockcminfo->expects($this->any())
-            ->method('__get')
-            ->will($this->returnValueMap([
-                ['customdata', $customdataval],
-                ['instance', 1],
-            ]));
+            ->method('get_custom_data')
+            ->willReturn($customdataval);
 
         if ($rule === 'completiontimespent') {
             // Mock the DB call fetching user's lesson time spent.
@@ -233,10 +229,10 @@ final class custom_completion_test extends advanced_testcase {
     /**
      * Test for get_available_custom_rules().
      *
-     * @dataProvider get_available_custom_rules_provider
      * @param array $completionrulesvalues
      * @param array $expected
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_available_custom_rules_provider')]
     public function test_get_available_custom_rules(array $completionrulesvalues, array $expected): void {
         $customcompletionrules = [
             'customcompletionrules' => $completionrulesvalues,
@@ -245,13 +241,12 @@ final class custom_completion_test extends advanced_testcase {
         // Build a mock cm_info instance.
         $mockcminfo = $this->getMockBuilder(cm_info::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['__get'])
+            ->onlyMethods(['get_custom_data'])
             ->getMock();
 
-        // Mock the return of magic getter for the customdata attribute.
+        // Mock the return of the get_custom_data method when fetching the cm_info object's customdata.
         $mockcminfo->expects($this->any())
-            ->method('__get')
-            ->with('customdata')
+            ->method('get_custom_data')
             ->willReturn($customcompletionrules);
 
         $customcompletion = new custom_completion($mockcminfo, 1);

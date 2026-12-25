@@ -16,6 +16,7 @@
 
 namespace mod_forum;
 
+use mod_forum\local\vaults\discussion_list;
 use mod_forum_generator;
 
 defined('MOODLE_INTERNAL') || die();
@@ -32,7 +33,23 @@ require_once($CFG->dirroot . '/rating/lib.php');
  * @copyright  2013 Frédéric Massart
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('forum_tp_get_course_unread_posts')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('forum_tp_count_forum_unread_posts')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('forum_get_user_posted_mailnow')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('forum_check_throttling')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('forum_count_discussions')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('forum_reset_userdata')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('mod_forum_user_preferences')]
 final class lib_test extends \advanced_testcase {
+
+    /**
+     * Load the user preferences web service used by the sort order tests.
+     */
+    public static function setUpBeforeClass(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/user/externallib.php');
+        parent::setUpBeforeClass();
+    }
 
     public function setUp(): void {
         parent::setUp();
@@ -515,8 +532,6 @@ final class lib_test extends \advanced_testcase {
 
     /**
      * Test the logic in the forum_tp_get_course_unread_posts() function when private replies are present.
-     *
-     * @covers ::forum_tp_get_course_unread_posts
      */
     public function test_forum_tp_get_course_unread_posts_with_private_replies(): void {
         global $DB;
@@ -642,8 +657,6 @@ final class lib_test extends \advanced_testcase {
     /**
      * Test the logic in the forum_tp_count_forum_unread_posts() function when private replies are present but without
      * separate group mode. This should yield the same results returned by forum_tp_get_course_unread_posts().
-     *
-     * @covers ::forum_tp_count_forum_unread_posts
      */
     public function test_forum_tp_count_forum_unread_posts_with_private_replies(): void {
         global $DB;
@@ -769,8 +782,6 @@ final class lib_test extends \advanced_testcase {
 
     /**
      * Test the logic in the forum_tp_count_forum_unread_posts() function when private replies are present and group modes are set.
-     *
-     * @covers ::forum_tp_count_forum_unread_posts
      */
     public function test_forum_tp_count_forum_unread_posts_with_private_replies_and_separate_groups(): void {
         $this->resetAfterTest();
@@ -2068,6 +2079,7 @@ final class lib_test extends \advanced_testcase {
     }
 
     public function test_discussion_pinned_sort(): void {
+        $this->setAdminUser();
         list($forum, $discussionids) = $this->create_multiple_discussions_with_replies(10, 5);
         $cm = get_coursemodule_from_instance('forum', $forum->id);
         $discussions = forum_get_discussions($cm);
@@ -2729,8 +2741,6 @@ final class lib_test extends \advanced_testcase {
 
     /**
      * Test the logic for forum_get_user_posted_mailnow where the user can select if qanda forum post should be sent without delay
-     *
-     * @covers ::forum_get_user_posted_mailnow
      */
     public function test_forum_get_user_posted_mailnow(): void {
         $this->resetAfterTest();
@@ -3153,11 +3163,11 @@ final class lib_test extends \advanced_testcase {
     /**
      * Test the forum_discussion_is_locked function.
      *
-     * @dataProvider forum_discussion_is_locked_provider
      * @param   \stdClass $forum
      * @param   \stdClass $discussion
      * @param   bool        $expect
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('forum_discussion_is_locked_provider')]
     public function test_forum_discussion_is_locked($forum, $discussion, $expect): void {
         $this->resetAfterTest();
 
@@ -3216,10 +3226,10 @@ final class lib_test extends \advanced_testcase {
     /**
      * Test the forum_is_cutoff_date_reached function.
      *
-     * @dataProvider forum_is_cutoff_date_reached_provider
      * @param   array   $forum
      * @param   bool    $expect
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('forum_is_cutoff_date_reached_provider')]
     public function test_forum_is_cutoff_date_reached($forum, $expect): void {
         $this->resetAfterTest();
 
@@ -3262,10 +3272,10 @@ final class lib_test extends \advanced_testcase {
     /**
      * Test the forum_is_due_date_reached function.
      *
-     * @dataProvider forum_is_due_date_reached_provider
      * @param   \stdClass $forum
      * @param   bool        $expect
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('forum_is_due_date_reached_provider')]
     public function test_forum_is_due_date_reached($forum, $expect): void {
         $this->resetAfterTest();
 
@@ -4043,10 +4053,9 @@ final class lib_test extends \advanced_testcase {
     /**
      * Tests the early return scenarios of forum_check_throttling.
      *
-     * @dataProvider forum_check_throttling_early_returns_provider
-     * @covers ::forum_check_throttling
      * @param \stdClass $forum The forum data.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('forum_check_throttling_early_returns_provider')]
     public function test_forum_check_throttling_early_returns(\stdClass $forum): void {
         $this->assertFalse(forum_check_throttling($forum));
     }
@@ -4067,10 +4076,9 @@ final class lib_test extends \advanced_testcase {
     /**
      * Tests the early exception scenarios of forum_check_throttling.
      *
-     * @dataProvider forum_check_throttling_early_exceptions_provider
-     * @covers ::forum_check_throttling
      * @param mixed $forum The forum data.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('forum_check_throttling_early_exceptions_provider')]
     public function test_forum_check_throttling_early_exceptions($forum): void {
         $this->expectException(\coding_exception::class);
         $this->assertFalse(forum_check_throttling($forum));
@@ -4078,8 +4086,6 @@ final class lib_test extends \advanced_testcase {
 
     /**
      * Tests forum_check_throttling when a non-existent numeric ID is passed for its forum parameter.
-     *
-     * @covers ::forum_check_throttling
      */
     public function test_forum_check_throttling_nonexistent_numeric_id(): void {
         $this->resetAfterTest();
@@ -4090,8 +4096,6 @@ final class lib_test extends \advanced_testcase {
 
     /**
      * Tests forum_check_throttling when a non-existent forum record is passed for its forum parameter.
-     *
-     * @covers ::forum_check_throttling
      */
     public function test_forum_check_throttling_nonexistent_forum_cm(): void {
         $this->resetAfterTest();
@@ -4108,8 +4112,6 @@ final class lib_test extends \advanced_testcase {
 
     /**
      * Tests forum_check_throttling when a user with the 'mod/forum:postwithoutthrottling' capability.
-     *
-     * @covers ::forum_check_throttling
      */
     public function test_forum_check_throttling_teacher(): void {
         $this->resetAfterTest();
@@ -4150,8 +4152,6 @@ final class lib_test extends \advanced_testcase {
 
     /**
      * Tests forum_check_throttling for students.
-     *
-     * @covers ::forum_check_throttling
      */
     public function test_forum_check_throttling_student(): void {
         $this->resetAfterTest();
@@ -4206,8 +4206,6 @@ final class lib_test extends \advanced_testcase {
 
     /**
      * Tests forum_count_discussions.
-     *
-     * @covers ::forum_count_discussions
      */
     public function test_forum_count_discussions(): void {
         $this->resetAfterTest();
@@ -4287,9 +4285,6 @@ final class lib_test extends \advanced_testcase {
         $this->assertEquals(0, $f3discussionscount);
     }
 
-    /**
-     * @covers ::forum_reset_userdata
-     */
     public function test_forum_reset_userdata(): void {
         global $DB;
 
@@ -4315,5 +4310,63 @@ final class lib_test extends \advanced_testcase {
 
         $this->assertEquals($forum->duedate + (DAYSECS * 2), $instance->duedate);
         $this->assertEquals($forum->cutoffdate + (DAYSECS * 2), $instance->cutoffdate);
+    }
+
+    /**
+     * Test that each discussion list sort order is kept when saved through the user preferences web service.
+     *
+     * @param int $sortorder The sort order to save.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('discussion_list_sort_order_provider')]
+    public function test_discussion_list_sort_order_preference(int $sortorder): void {
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        $this->setUser($user);
+
+        \core_user_external::update_user_preferences($user->id, null, [
+            ['type' => 'forum_discussionlistsortorder', 'value' => $sortorder],
+        ]);
+
+        $this->assertEquals($sortorder, get_user_preferences('forum_discussionlistsortorder', null, $user->id));
+    }
+
+    /**
+     * Provides every sort order of the discussion list.
+     *
+     * @return array
+     */
+    public static function discussion_list_sort_order_provider(): array {
+        return [
+            'Last post, newest first' => [discussion_list::SORTORDER_LASTPOST_DESC],
+            'Last post, oldest first' => [discussion_list::SORTORDER_LASTPOST_ASC],
+            'Created, newest first' => [discussion_list::SORTORDER_CREATED_DESC],
+            'Created, oldest first' => [discussion_list::SORTORDER_CREATED_ASC],
+            'Replies, most first' => [discussion_list::SORTORDER_REPLIES_DESC],
+            'Replies, fewest first' => [discussion_list::SORTORDER_REPLIES_ASC],
+            'Discussion name, Z to A' => [discussion_list::SORTORDER_DISCUSSION_DESC],
+            'Discussion name, A to Z' => [discussion_list::SORTORDER_DISCUSSION_ASC],
+            'Started by, Z to A' => [discussion_list::SORTORDER_STARTER_DESC],
+            'Started by, A to Z' => [discussion_list::SORTORDER_STARTER_ASC],
+            'Group, Z to A' => [discussion_list::SORTORDER_GROUP_DESC],
+            'Group, A to Z' => [discussion_list::SORTORDER_GROUP_ASC],
+        ];
+    }
+
+    /**
+     * Test that an unknown discussion list sort order is replaced by the default when saved.
+     */
+    public function test_discussion_list_sort_order_preference_unknown_value(): void {
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        $this->setUser($user);
+
+        \core_user_external::update_user_preferences($user->id, null, [
+            ['type' => 'forum_discussionlistsortorder', 'value' => 13],
+        ]);
+
+        $this->assertEquals(
+            discussion_list::SORTORDER_LASTPOST_DESC,
+            get_user_preferences('forum_discussionlistsortorder', null, $user->id),
+        );
     }
 }

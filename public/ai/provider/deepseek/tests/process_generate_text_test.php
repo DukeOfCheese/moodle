@@ -17,6 +17,7 @@
 namespace aiprovider_deepseek;
 
 use core_ai\aiactions\base;
+use core_ai\aiactions\generate_text;
 use core_ai\provider;
 use GuzzleHttp\Psr7\Response;
 
@@ -29,11 +30,10 @@ require_once(__DIR__ . '/testcase_helper_trait.php');
  * @package    aiprovider_deepseek
  * @copyright  2025 Yusuf Wibisono <yusuf.wibisono@moodle.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- *
- * @covers     \aiprovider_deepseek\provider
- * @covers     \aiprovider_deepseek\process_generate_text
- * @covers     \aiprovider_deepseek\abstract_processor
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\aiprovider_deepseek\provider::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\aiprovider_deepseek\process_generate_text::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\aiprovider_deepseek\abstract_processor::class)]
 final class process_generate_text_test extends \advanced_testcase {
     use testcase_helper_trait;
 
@@ -260,7 +260,7 @@ final class process_generate_text_test extends \advanced_testcase {
 
         $this->assertInstanceOf(\core_ai\aiactions\responses\response_base::class, $result);
         $this->assertTrue($result->get_success());
-        $this->assertEquals('generate_text', $result->get_actionname());
+        $this->assertEquals(generate_text::class, $result->get_actionname());
         $this->assertEquals($response['success'], $result->get_success());
         $this->assertEquals($response['generatedcontent'], $result->get_response_data()['generatedcontent']);
         $this->assertEquals($response['model'], $result->get_response_data()['model']);
@@ -286,7 +286,7 @@ final class process_generate_text_test extends \advanced_testcase {
 
         $this->assertInstanceOf(\core_ai\aiactions\responses\response_base::class, $result);
         $this->assertFalse($result->get_success());
-        $this->assertEquals('generate_text', $result->get_actionname());
+        $this->assertEquals(generate_text::class, $result->get_actionname());
         $this->assertEquals($response['error'], $result->get_error());
         $this->assertEquals($response['errorcode'], $result->get_errorcode());
         $this->assertEquals($response['errormessage'], $result->get_errormessage());
@@ -314,7 +314,7 @@ final class process_generate_text_test extends \advanced_testcase {
 
         $this->assertInstanceOf(\core_ai\aiactions\responses\response_base::class, $result);
         $this->assertTrue($result->get_success());
-        $this->assertEquals('generate_text', $result->get_actionname());
+        $this->assertEquals(generate_text::class, $result->get_actionname());
     }
 
     /**
@@ -339,7 +339,7 @@ final class process_generate_text_test extends \advanced_testcase {
 
         $this->assertInstanceOf(\core_ai\aiactions\responses\response_base::class, $result);
         $this->assertFalse($result->get_success());
-        $this->assertEquals('generate_text', $result->get_actionname());
+        $this->assertEquals(generate_text::class, $result->get_actionname());
         $this->assertEquals(401, $result->get_errorcode());
         $this->assertEquals('Invalid Authentication', $result->get_errormessage());
     }

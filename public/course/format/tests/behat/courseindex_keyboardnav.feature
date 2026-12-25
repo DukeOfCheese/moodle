@@ -24,12 +24,14 @@ Feature: Verify that courseindex is usable with the keyboard
     And I should see "Section 1" in the "courseindex-content" "region"
     And the focused element is "[data-preference='drawer-open-index'] .drawertoggle" "css_element"
     And I press the tab key
+    And the focused element is ".courseindex-collapsemenu" "css_element"
     And I press the tab key
     And the focused element is ".courseindex-section" "css_element"
 
   @javascript
   Scenario: General focus on open course index.
     When I press the shift tab key
+    And the focused element is ".courseindex-collapsemenu" "css_element"
     And I press the shift tab key
     And the focused element is "[data-preference='drawer-open-index'] .drawertoggle" "css_element"
     And I press enter
@@ -59,12 +61,17 @@ Feature: Verify that courseindex is usable with the keyboard
     And I press the left key
     And I press the left key
     And I should not see "Activity sample 1" in the "courseindex-content" "region"
-    # Open a section using enter key.
+    # Close and open the next section with the left and right keys.
     And I press the down key
     And I press the left key
     And I should not see "Activity sample 2" in the "courseindex-content" "region"
-    And I press enter
+    And I press the right key
     And I should see "Activity sample 2" in the "courseindex-content" "region"
+    # Enter on a section follows the section link to the section page.
+    And I press enter
+    And I wait until "body.single-section-page" "css_element" exists
+    And I should see "Activity sample 2" in the "region-main" "region"
+    And I should not see "Activity sample 1" in the "region-main" "region"
 
   @javascript
   Scenario: Enter key should not collapse sections.
@@ -78,6 +85,17 @@ Feature: Verify that courseindex is usable with the keyboard
     And I press the right key
     And I press enter
     Then I should see "Activity sample 1" in the "page-header" "region"
+
+  @javascript
+  Scenario: Navigate to main course page
+    Given I am on the "Activity sample 1" "assign activity" page
+    And I should not see "Activity sample 2" in the "region-main" "region"
+    And I click on "Close course index" "button"
+    And I click on "Open course index" "button"
+    When I press the shift tab key
+    And the focused element is "#courseindexdrawerheading a.courseindex-link" "css_element"
+    And I press enter
+    And I should see "Activity sample 2" in the "region-main" "region"
 
   @javascript
   Scenario: Navigate to first and last element.
@@ -116,3 +134,46 @@ Feature: Verify that courseindex is usable with the keyboard
     Then  I should see "Activity sample 1" in the "courseindex-content" "region"
     And I should see "Activity sample 2" in the "courseindex-content" "region"
     And I should see "Activity sample 3" in the "courseindex-content" "region"
+
+  @javascript
+  Scenario: Opening and closing subsections keeps the focus on the subsection.
+    # The subsection delegated section is numbered 4, so the page is created inside the subsection.
+    Given the following "activities" exist:
+      | activity   | name                 | course | idnumber    | section |
+      | subsection | Subsection 1         | C1     | subsection1 | 1       |
+      | page       | Page in Subsection 1 | C1     | page1       | 4       |
+    And I reload the page
+    And I click on "Close course index" "button"
+    And I click on "Open course index" "button"
+    And the focused element is "[data-preference='drawer-open-index'] .drawertoggle" "css_element"
+    And I press the tab key
+    And the focused element is ".courseindex-collapsemenu" "css_element"
+    And I press the tab key
+    And the focused element is ".courseindex-section" "css_element"
+    # General section is focused. Move to Section 1, its activity and then to the subsection.
+    And I press the down key
+    And I press the down key
+    And I press the down key
+    And I should see "Page in Subsection 1" in the "courseindex-content" "region"
+    And the focused element is "[data-for='cm'][aria-owns]" "css_element"
+    # Close the subsection with one left key. The focus must remain on the subsection.
+    When I press the left key
+    Then I should not see "Page in Subsection 1" in the "courseindex-content" "region"
+    And the focused element is "[data-for='cm'][aria-owns]" "css_element"
+    # A second left key on the collapsed subsection moves the focus to the parent section (Section 1).
+    And I press the left key
+    And the focused element is ".courseindex-section[data-number='1']" "css_element"
+    # Move back down to the collapsed subsection (Section 1 -> Activity sample 1 -> Subsection 1).
+    And I press the down key
+    And I press the down key
+    And the focused element is "[data-for='cm'][aria-owns]" "css_element"
+    # Open it with one right key. The focus must remain on the subsection.
+    And I press the right key
+    And I should see "Page in Subsection 1" in the "courseindex-content" "region"
+    And the focused element is "[data-for='cm'][aria-owns]" "css_element"
+    # A second right key moves the focus to the first child.
+    And I press the right key
+    And the focused element is "[data-for='cm'][aria-owns] [data-for='cm']" "css_element"
+    # A left key from the child moves the focus back to the subsection.
+    And I press the left key
+    And the focused element is "[data-for='cm'][aria-owns]" "css_element"

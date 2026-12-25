@@ -34,12 +34,10 @@ class moodle_authentication_middleware implements MiddlewareInterface {
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface {
         // Get the Moodle Route from the request. We need this to determine if login is required for this page.
         $moodleroute = $request->getAttribute(route::class);
-
-        if ($moodleroute && $moodleroute->requirelogin) {
-            $requirements = $moodleroute->requirelogin;
-            if ($courseattributename = $requirements->get_course_attribute_name()) {
-                $courseorid = $request->getAttribute($courseattributename, null);
-            }
+        $requirements = $moodleroute?->get_require_login();
+        if ($requirements) {
+            $courseattributename = $requirements->get_course_attribute_name();
+            $courseorid = $courseattributename ? $request->getAttribute($courseattributename, null) : null;
 
             if ($requirements->should_require_course_login()) {
                 require_course_login(

@@ -31,10 +31,10 @@ require_once($CFG->dirroot . '/question/engine/tests/helpers.php');
  * Unit tests for the select missing words question definition class.
  *
  * @package   qtype_gapselect
- * @covers    \qtype_gapselect
  * @copyright 2012 The Open University
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\qtype_gapselect::class)]
 final class question_type_test extends \question_testcase {
     /** @var qtype_gapselect instance of the question type class to test. */
     protected $qtype;
@@ -114,15 +114,18 @@ final class question_type_test extends \question_testcase {
             1 => array(
                 1 => new question_possible_response('quick', 1 / 3),
                 2 => new question_possible_response('slow', 0),
-                null => question_possible_response::no_response()),
+                '' => question_possible_response::no_response(),
+            ),
             2 => array(
                 1 => new question_possible_response('fox', 1 / 3),
                 2 => new question_possible_response('dog', 0),
-                null => question_possible_response::no_response()),
+                '' => question_possible_response::no_response(),
+            ),
             3 => array(
                 1 => new question_possible_response('lazy', 1 / 3),
                 2 => new question_possible_response('assiduous', 0),
-                null => question_possible_response::no_response()),
+                '' => question_possible_response::no_response(),
+            ),
         ), $this->qtype->get_possible_responses($q));
     }
 

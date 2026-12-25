@@ -33,6 +33,7 @@ require_once($CFG->dirroot . '/webservice/lib.php');
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @since       Moodle 3.1
  */
+#[\PHPUnit\Framework\Attributes\CoversMethod(\tool_mobile\external::class, 'get_config')]
 final class externallib_test extends \core_external\tests\externallib_testcase {
     /**
      * Test get_plugins_supporting_mobile.
@@ -76,7 +77,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
             'registerauth' => $CFG->registerauth,
             'forgottenpasswordurl' => $CFG->forgottenpasswordurl,
             'authinstructions' => $authinstructions,
-            'authnoneenabled' => (int) is_enabled_auth('none'),
+            'authnoneenabled' => (int) \core\di::get(\core\authentication::class)->is_enabled('none'),
             'enablewebservices' => $CFG->enablewebservices,
             'enablemobilewebservice' => $CFG->enablemobilewebservice,
             'maintenanceenabled' => $CFG->maintenance_enabled,
@@ -97,11 +98,12 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
             'tool_mobile_androidappid' => get_config('tool_mobile', 'androidappid'),
             'tool_mobile_setuplink' => get_config('tool_mobile', 'setuplink'),
             'tool_mobile_qrcodetype' => get_config('tool_mobile', 'qrcodetype'),
+            'tool_mobile_enabledeeplinkautologin' => (int) get_config('tool_mobile', 'enabledeeplinkautologin'),
             'supportpage' => $CFG->supportpage,
             'supportavailability' => $CFG->supportavailability,
             'warnings' => [],
             'showloginform' => (int) get_config('core', 'showloginform'),
-            'tool_mfa_enabled' => get_config('tool_mfa', 'enabled'),
+            'tool_mfa_enabled' => (bool) get_config('tool_mfa', 'enabled'),
             'enableloginrecaptcha' => login_captcha_enabled(),
             'enableforgotpasswordrecaptcha' => forgotpassword_captcha_enabled(),
         );
@@ -121,6 +123,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         set_config('lang', 'a_b');  // Set invalid lang.
         set_config('disabledfeatures', 'myoverview', 'tool_mobile');
         set_config('minimumversion', '3.8.0', 'tool_mobile');
+        set_config('enabledeeplinkautologin', 1, 'tool_mobile');
         set_config('supportemail', 'test@test.com');
         set_config('supportavailability', CONTACT_SUPPORT_ANYONE);
 
@@ -141,11 +144,12 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $expected['agedigitalconsentverification'] = true;
         $expected['supportname'] = $CFG->supportname;
         $expected['supportemail'] = $CFG->supportemail;
-        $expected['supportavailability'] = $CFG->supportavailability;
-        $expected['autolang'] = '1';
+        $expected['supportavailability'] = (int) $CFG->supportavailability;
+        $expected['autolang'] = 1;
         $expected['lang'] = ''; // Expect empty because it was set to an invalid lang.
         $expected['tool_mobile_disabledfeatures'] = 'myoverview';
         $expected['tool_mobile_minimumversion'] = '3.8.0';
+        $expected['tool_mobile_enabledeeplinkautologin'] = 1;
 
         if ($logourl = $OUTPUT->get_logo_url()) {
             $expected['logourl'] = $logourl->out(false);
@@ -169,8 +173,6 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
     /**
      * Test get_config
-     *
-     * @covers \tool_mobile\external::get_config
      */
     public function test_get_config(): void {
         global $CFG, $SITE;
@@ -209,13 +211,15 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
             [ 'name' => 'sitepolicy', 'value' => $mysitepolicy ],
             [ 'name' => 'sitepolicyhandler', 'value' => '' ],
             [ 'name' => 'disableuserimages', 'value' => $CFG->disableuserimages ],
-            [ 'name' => 'mygradesurl', 'value' => user_mygrades_url()->out(false) ],
+            [ 'name' => 'mygradesurl', 'value' => \core\user::mygrades_url()->out(false) ],
             [ 'name' => 'tool_mobile_forcelogout', 'value' => 0 ],
             [ 'name' => 'tool_mobile_customlangstrings', 'value' => '' ],
             [ 'name' => 'tool_mobile_disabledfeatures', 'value' => '' ],
+            [ 'name' => 'tool_mobile_showlogoinappheader', 'value' => 0 ],
             [ 'name' => 'tool_mobile_filetypeexclusionlist', 'value' => '' ],
             [ 'name' => 'tool_mobile_custommenuitems', 'value' => '' ],
             [ 'name' => 'tool_mobile_customusermenuitems', 'value' => '' ],
+            [ 'name' => 'tool_mobile_scriptallowlist', 'value' => '' ],
             [ 'name' => 'tool_mobile_apppolicy', 'value' => '' ],
             [ 'name' => 'tool_mobile_autologinmintimebetweenreq', 'value' => 6 * MINSECS ],
             [ 'name' => 'tool_mobile_autologout', 'value' => get_config('tool_mobile', 'autologout') ],
@@ -242,7 +246,9 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $expected[] = ['name' => 'coursegraceperiodafter', 'value' => $CFG->coursegraceperiodafter];
         $expected[] = ['name' => 'coursegraceperiodbefore', 'value' => $CFG->coursegraceperiodbefore];
 
+        $expected[] = ['name' => 'enablemyhome', 'value' => $CFG->enablemyhome ?? 1];
         $expected[] = ['name' => 'enabledashboard', 'value' => $CFG->enabledashboard];
+        $expected[] = ['name' => 'enablemycourses', 'value' => $CFG->enablemycourses ?? 1];
         $expected[] = ['name' => 'customusermenuitems', 'value' => $CFG->customusermenuitems];
         $expected[] = ['name' => 'timezone', 'value' => $CFG->timezone];
         $expected[] = ['name' => 'forcetimezone', 'value' => $CFG->forcetimezone];
@@ -286,6 +292,29 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         $result = external::get_config('frontpagesettings');
         $result = external_api::clean_returnvalue(external::get_config_returns(), $result);
+        $this->assertCount(0, $result['warnings']);
+        $this->assertEquals($expected, $result['settings']);
+
+        // When enabled, the mobileapp config should include the app header logo flag.
+        set_config('showlogoinappheader', 1, 'tool_mobile');
+
+        $result = external::get_config('mobileapp');
+        $result = external_api::clean_returnvalue(external::get_config_returns(), $result);
+        $expected = [
+            ['name' => 'tool_mobile_forcelogout', 'value' => get_config('tool_mobile', 'forcelogout')],
+            ['name' => 'tool_mobile_customlangstrings', 'value' => get_config('tool_mobile', 'customlangstrings')],
+            ['name' => 'tool_mobile_disabledfeatures', 'value' => get_config('tool_mobile', 'disabledfeatures')],
+            ['name' => 'tool_mobile_showlogoinappheader', 'value' => 1],
+            ['name' => 'tool_mobile_filetypeexclusionlist', 'value' => get_config('tool_mobile', 'filetypeexclusionlist')],
+            ['name' => 'tool_mobile_custommenuitems', 'value' => get_config('tool_mobile', 'custommenuitems')],
+            ['name' => 'tool_mobile_customusermenuitems', 'value' => get_config('tool_mobile', 'customusermenuitems')],
+            ['name' => 'tool_mobile_scriptallowlist', 'value' => get_config('tool_mobile', 'scriptallowlist')],
+            ['name' => 'tool_mobile_apppolicy', 'value' => get_config('tool_mobile', 'apppolicy')],
+            ['name' => 'tool_mobile_autologinmintimebetweenreq', 'value' => get_config('tool_mobile', 'autologinmintimebetweenreq')],
+            ['name' => 'tool_mobile_autologout', 'value' => get_config('tool_mobile', 'autologout')],
+            ['name' => 'tool_mobile_autologouttime', 'value' => get_config('tool_mobile', 'autologouttime')],
+        ];
+
         $this->assertCount(0, $result['warnings']);
         $this->assertEquals($expected, $result['settings']);
     }
@@ -677,6 +706,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         // Fake the app.
         \core_useragent::instance(true, 'Mozilla/5.0 (Linux; Android 7.1.1; Moto G Play Build/NPIS26.48-43-2; wv) ' .
                 'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/71.0.3578.99 Mobile Safari/537.36 MoodleMobile');
+        set_config('qrcodetype', api::QR_CODE_LOGIN, 'tool_mobile');
 
         $result = external::get_tokens_for_qr_login($qrloginkey, $USER->id);
         $result = external_api::clean_returnvalue(external::get_tokens_for_qr_login_returns(), $result);
@@ -716,6 +746,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         // Fake the app.
         \core_useragent::instance(true, 'Mozilla/5.0 (Linux; Android 7.1.1; Moto G Play Build/NPIS26.48-43-2; wv) ' .
                 'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/71.0.3578.99 Mobile Safari/537.36 MoodleMobile');
+        set_config('qrcodetype', api::QR_CODE_LOGIN, 'tool_mobile');
 
         $result = external::get_tokens_for_qr_login($qrloginkey, $USER->id);
         $result = external_api::clean_returnvalue(external::get_tokens_for_qr_login_returns(), $result);
@@ -741,6 +772,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $user = $this->getDataGenerator()->create_user();
         $this->setUser($user);
 
+        set_config('qrcodetype', api::QR_CODE_LOGIN, 'tool_mobile');
         $mobilesettings = get_config('tool_mobile');
         $mobilesettings->qrsameipcheck = 1;
         $qrloginkey = api::get_qrlogin_key($mobilesettings);
@@ -792,6 +824,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         // Need to disable webservices to verify that's checked.
         $CFG->enablewebservices = 0;
         $CFG->enablemobilewebservice = 0;
+        set_config('qrcodetype', api::QR_CODE_LOGIN, 'tool_mobile');
 
         $this->setAdminUser();
         $this->expectException('moodle_exception');
@@ -804,6 +837,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
      */
     public function test_get_tokens_for_qr_login_missing_https(): void {
         global $CFG, $USER;
+        $this->resetAfterTest(true);
 
         // Fake the app.
         \core_useragent::instance(true, 'Mozilla/5.0 (Linux; Android 7.1.1; Moto G Play Build/NPIS26.48-43-2; wv) ' .
@@ -812,7 +846,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         // Need to simulate a non HTTPS site here.
         $CFG->wwwroot = str_replace('https:', 'http:', $CFG->wwwroot);
 
-        $this->resetAfterTest(true);
+        set_config('qrcodetype', api::QR_CODE_LOGIN, 'tool_mobile');
         $this->setAdminUser();
 
         $this->expectException('moodle_exception');
@@ -824,7 +858,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
      * Test get_tokens_for_qr_login missing admin.
      */
     public function test_get_tokens_for_qr_login_missing_admin(): void {
-        global $CFG, $USER;
+        global $USER;
 
         $this->resetAfterTest(true);
         $this->setAdminUser();
@@ -832,6 +866,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         // Fake the app.
         \core_useragent::instance(true, 'Mozilla/5.0 (Linux; Android 7.1.1; Moto G Play Build/NPIS26.48-43-2; wv) ' .
             'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/71.0.3578.99 Mobile Safari/537.36 MoodleMobile');
+        set_config('qrcodetype', api::QR_CODE_LOGIN, 'tool_mobile');
 
         $this->expectException('moodle_exception');
         $this->expectExceptionMessage(get_string('autologinnotallowedtoadmins', 'tool_mobile'));
@@ -842,10 +877,11 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
      * Test get_tokens_for_qr_login missing app_request.
      */
     public function test_get_tokens_for_qr_login_missing_app_request(): void {
-        global $CFG, $USER;
+        global $USER;
 
         $this->resetAfterTest(true);
         $this->setAdminUser();
+        set_config('qrcodetype', api::QR_CODE_LOGIN, 'tool_mobile');
 
         $this->expectException('moodle_exception');
         $this->expectExceptionMessage(get_string('apprequired', 'tool_mobile'));

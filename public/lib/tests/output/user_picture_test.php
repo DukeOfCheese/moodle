@@ -22,8 +22,8 @@ namespace core\output;
  * @package core
  * @copyright 2024 The Open University
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers \core\output\user_picture
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core\output\user_picture::class)]
 final class user_picture_test extends \advanced_testcase {
 
     /**
@@ -50,6 +50,8 @@ final class user_picture_test extends \advanced_testcase {
         $adminid = $DB->get_field('user', 'id', ['username' => 'admin'], MUST_EXIST);
 
         // Default config allows user pictures when not logged in.
+        // Force login is now enabled by default: MDL-87523.
+        set_config('forcelogin', 0);
         $this->assertTrue(user_picture::allow_view($adminid));
 
         // Not allowed with either or both forcelogin options.

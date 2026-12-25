@@ -29,8 +29,8 @@ require_once($CFG->dirroot . '/message/tests/messagelib_test.php');
  * @category test
  * @copyright 2018 Jake Dallimore <jrhdallimore@gmail.com>
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers \core_message\helper
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_message\helper::class)]
 final class helper_test extends \advanced_testcase {
 
     public function setUp(): void {
@@ -133,7 +133,7 @@ final class helper_test extends \advanced_testcase {
 
         // Calculate the minimum fields that can be returned.
         $namefields = \core_user\fields::for_name()->get_required_fields();
-        $fields = array_intersect($namefields, user_get_default_fields());
+        $fields = array_intersect($namefields, \core\user::get_default_fields());
 
         $minimaluser = (object) [
             'id' => $user2->id,
@@ -212,15 +212,22 @@ final class helper_test extends \advanced_testcase {
     /**
      * Test prevent_unclosed_html_tags returns the correct html.
      *
-     * @dataProvider prevent_unclosed_html_tags_data
      * @param string $text text to preview unclosed html tags.
      * @param string $goodhtml html good structured.
      * @param bool $removebody true if we want to remove tag body.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('prevent_unclosed_html_tags_data')]
     public function test_prevent_unclosed_html_tags(string $message, string $goodhtml, bool $removebody): void {
         $this->setAdminUser();
 
         $html = \core_message\helper::prevent_unclosed_html_tags($message, $removebody);
+
+        // Libxml2 >= 2.14.0 closes unclosed comments instead of removing them.
+        // Check if we're testing the unclosed comment case and adjust expectation based on libxml version.
+        if ($message === '<h1>Title</h1><p>Paragraph</p><!-- Comments' && LIBXML_VERSION >= 21400) {
+            $goodhtml = '<h1>Title</h1><p>Paragraph</p><!-- Comments-->';
+        }
+
         $this->assertSame($goodhtml, $html);
     }
 
@@ -247,6 +254,12 @@ final class helper_test extends \advanced_testcase {
             ],
             'Check encoding UTF-8 is working' => [
                 '<body><h1>Title</h1><p>السلام عليكم</p></body>', '<body><h1>Title</h1><p>السلام عليكم</p></body>', false
+            ],
+            'Script tag only returns empty' => [
+                '<script>alert("test")</script>', '', true,
+            ],
+            'Script tag with text' => [
+                '<script>alert("test")</script>Some text', '<p>Some text</p>', true,
             ],
         ];
     }

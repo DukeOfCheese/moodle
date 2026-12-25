@@ -1953,6 +1953,19 @@ $capabilities = array(
             'manager' => CAP_ALLOW
         )
     ),
+    // Allow a user to mint personal access tokens for the REST API on their own behalf.
+    'moodle/api:createtoken' => [
+
+        // A token acts only as its owner, so it carries no more risk than the owner already has.
+        'riskbitmask' => RISK_SPAM | RISK_PERSONAL,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_SYSTEM,
+        'archetypes' => [
+            'user' => CAP_ALLOW,
+            'manager' => CAP_ALLOW,
+        ],
+    ],
+
     'moodle/webservice:createtoken' => array(
 
         'riskbitmask' => RISK_CONFIG | RISK_DATALOSS | RISK_SPAM | RISK_PERSONAL | RISK_XSS,
@@ -2767,29 +2780,9 @@ $capabilities = array(
         'archetypes' => [],
     ],
 
-    // Allow users to share activities to MoodleNet.
-    'moodle/moodlenet:shareactivity' => [
-        'captype' => 'read',
-        'contextlevel' => CONTEXT_COURSE,
-        'archetypes' => [
-            'editingteacher' => CAP_ALLOW,
-            'manager' => CAP_ALLOW,
-        ]
-    ],
-
     // Allow users to configure course communication rooms.
     'moodle/course:configurecoursecommunication' => [
         'captype' => 'write',
-        'contextlevel' => CONTEXT_COURSE,
-        'archetypes' => [
-            'editingteacher' => CAP_ALLOW,
-            'manager' => CAP_ALLOW,
-        ]
-    ],
-
-    // Allow users to share courses to MoodleNet.
-    'moodle/moodlenet:sharecourse' => [
-        'captype' => 'read',
         'contextlevel' => CONTEXT_COURSE,
         'archetypes' => [
             'editingteacher' => CAP_ALLOW,
@@ -2856,5 +2849,15 @@ $capabilities = array(
         'riskbitmap' => RISK_PERSONAL,
         'contextlevel' => CONTEXT_SYSTEM,
         'archetypes' => [],
+    ],
+
+    // Allow managers to manage OAuth 2 clients.
+    'moodle/site:manageoauth2clients' => [
+        'captype' => 'write',
+        'riskbitmask' => RISK_CONFIG,
+        'contextlevel' => CONTEXT_SYSTEM,
+        'archetypes' => [
+            'manager' => CAP_ALLOW,
+        ],
     ],
 );

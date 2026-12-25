@@ -24,17 +24,17 @@ use core_external\external_api;
  * @package    core_grades
  * @category   external
  * @copyright  2023 Ilya Tregubov <ilya.a.tregubov@gmail.com>
- * @covers     \core_grades\external\get_gradable_users
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_grades\external\get_gradable_users::class)]
 final class get_gradable_users_test extends \core_external\tests\externallib_testcase {
     /**
      * Test the behaviour of get_gradable_users.
      *
-     * @dataProvider execute_data
      * @param bool $onlyactiveenrol if we should only return active enrolments
      * @param bool $grouprestricted if we should only return users within a group
      * @param array $expected expected users
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('execute_data')]
     public function test_execute(bool $onlyactiveenrol, bool $grouprestricted, array $expected): void {
         global $DB;
 
@@ -80,6 +80,7 @@ final class get_gradable_users_test extends \core_external\tests\externallib_tes
         $mapped = array_map(function($user) {
             return [
                 'fullname' => $user['fullname'],
+                'initials' => $user['initials'],
                 'firstname' => $user['firstname'],
                 'lastname' => $user['lastname'],
                 'profileimageurl' => $user['profileimageurl'],
@@ -104,30 +105,35 @@ final class get_gradable_users_test extends \core_external\tests\externallib_tes
                         'firstname' => 'Apple',
                         'lastname' => 'Apricot',
                         'fullname' => 'Apple Apricot',
+                        'initials' => 'AA',
                     ],
                     [
                         'profileimageurl' => 'https://www.example.com/moodle/theme/image.php/boost/core/1/u/f1',
                         'firstname' => 'Banana',
                         'lastname' => 'Blueberry',
                         'fullname' => 'Banana Blueberry',
+                        'initials' => 'BB',
                     ],
                     [
                         'profileimageurl' => 'https://www.example.com/moodle/theme/image.php/boost/core/1/u/f1',
                         'firstname' => 'Cherry',
                         'lastname' => 'Cranberry',
                         'fullname' => 'Cherry Cranberry',
+                        'initials' => 'CC',
                     ],
                     [
                         'profileimageurl' => 'https://www.example.com/moodle/theme/image.php/boost/core/1/u/f1',
                         'firstname' => 'Durian',
                         'lastname' => 'Dracontomelon',
                         'fullname' => 'Durian Dracontomelon',
+                        'initials' => 'DD',
                     ],
                     [
                         'profileimageurl' => 'https://www.example.com/moodle/theme/image.php/boost/core/1/u/f1',
                         'firstname' => 'Eggplant',
                         'lastname' => 'Ensete',
                         'fullname' => 'Eggplant Ensete',
+                        'initials' => 'EE',
                     ],
                 ],
             ],
@@ -140,24 +146,28 @@ final class get_gradable_users_test extends \core_external\tests\externallib_tes
                         'firstname' => 'Apple',
                         'lastname' => 'Apricot',
                         'fullname' => 'Apple Apricot',
+                        'initials' => 'AA',
                     ],
                     [
                         'profileimageurl' => 'https://www.example.com/moodle/theme/image.php/boost/core/1/u/f1',
                         'firstname' => 'Banana',
                         'lastname' => 'Blueberry',
                         'fullname' => 'Banana Blueberry',
+                        'initials' => 'BB',
                     ],
                     [
                         'profileimageurl' => 'https://www.example.com/moodle/theme/image.php/boost/core/1/u/f1',
                         'firstname' => 'Cherry',
                         'lastname' => 'Cranberry',
                         'fullname' => 'Cherry Cranberry',
+                        'initials' => 'CC',
                     ],
                     [
                         'profileimageurl' => 'https://www.example.com/moodle/theme/image.php/boost/core/1/u/f1',
                         'firstname' => 'Durian',
                         'lastname' => 'Dracontomelon',
                         'fullname' => 'Durian Dracontomelon',
+                        'initials' => 'DD',
                     ],
                 ],
             ],
@@ -170,21 +180,73 @@ final class get_gradable_users_test extends \core_external\tests\externallib_tes
                         'firstname' => 'Apple',
                         'lastname' => 'Apricot',
                         'fullname' => 'Apple Apricot',
+                        'initials' => 'AA',
                     ],
                     [
                         'profileimageurl' => 'https://www.example.com/moodle/theme/image.php/boost/core/1/u/f1',
                         'firstname' => 'Banana',
                         'lastname' => 'Blueberry',
                         'fullname' => 'Banana Blueberry',
+                        'initials' => 'BB',
                     ],
                     [
                         'profileimageurl' => 'https://www.example.com/moodle/theme/image.php/boost/core/1/u/f1',
                         'firstname' => 'Cherry',
                         'lastname' => 'Cranberry',
                         'fullname' => 'Cherry Cranberry',
+                        'initials' => 'CC',
                     ],
                 ],
             ],
         ];
+    }
+
+    /**
+     * Test access to get_gradable_users based on role capability.
+     */
+    public function test_execute_access_by_user_type(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+
+        $studentrole = $DB->get_record('role', ['shortname' => 'student'], '*', MUST_EXIST);
+        $teacherrole = $DB->get_record('role', ['shortname' => 'editingteacher'], '*', MUST_EXIST);
+        $managerrole = $DB->get_record('role', ['shortname' => 'manager'], '*', MUST_EXIST);
+
+        $student = $generator->create_user(['username' => 'student']);
+        $teacher = $generator->create_user(['username' => 'teacherwithcap']);
+        $manager = $generator->create_user(['username' => 'managerwithcap']);
+
+        $generator->enrol_user($student->id, $course->id, $studentrole->id);
+        $generator->enrol_user($teacher->id, $course->id, $teacherrole->id);
+        $generator->enrol_user($manager->id, $course->id, $managerrole->id);
+
+        $generator->create_module('assign', ['course' => $course->id]);
+
+        // Teacher has the capability to call get_gradable_users.
+        $this->setUser($teacher);
+        $result = get_gradable_users::execute($course->id);
+        $result = external_api::clean_returnvalue(get_gradable_users::execute_returns(), $result);
+        $this->assertArrayHasKey('users', $result);
+        $this->assertArrayHasKey('warnings', $result);
+
+        // Manager has the capability to call get_gradable_users.
+        $this->setUser($manager);
+        $result = get_gradable_users::execute($course->id);
+        $result = external_api::clean_returnvalue(get_gradable_users::execute_returns(), $result);
+        $this->assertArrayHasKey('users', $result);
+        $this->assertArrayHasKey('warnings', $result);
+
+        // Student does not have the capability to call get_gradable_users.
+        try {
+            $this->setUser($student);
+            $result = get_gradable_users::execute($course->id);
+            $result = external_api::clean_returnvalue(get_gradable_users::execute_returns(), $result);
+            $this->fail('Users without moodle/site:viewuseridentity should not be able to access this service.');
+        } catch (\required_capability_exception $e) {
+            $this->assertEquals('nopermissions', $e->errorcode);
+        }
     }
 }

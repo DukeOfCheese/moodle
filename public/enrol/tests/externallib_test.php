@@ -21,6 +21,7 @@ use core_enrol_external;
 use core_external\external_api;
 use enrol_user_enrolment_form;
 use stdClass;
+use core_user;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -37,6 +38,8 @@ require_once($CFG->dirroot . '/enrol/externallib.php');
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @since Moodle 2.4
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(core_enrol_external::class)]
+#[\PHPUnit\Framework\Attributes\CoversFunction('search_users')]
 final class externallib_test extends \core_external\tests\externallib_testcase {
     /**
      * dataProvider for test_get_enrolled_users_visibility().
@@ -251,9 +254,8 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
     /**
      * Verify get_enrolled_users() returned users are the expected in every situation.
-     *
-     * @dataProvider get_enrolled_users_visibility_provider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_enrolled_users_visibility_provider')]
     public function test_get_enrolled_users_visibility($settings, $results): void {
 
         global $USER;
@@ -301,7 +303,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $this->getDataGenerator()->create_group_member(array('groupid' => $group2->id, 'userid' => $userall->id));
         $this->getDataGenerator()->create_group_member(array('groupid' => $group3->id, 'userid' => $userall->id));
 
-        // Create a role to add the allowedcaps. Users will have this role assigned.
+        // Create a role to add the allowed capabilities. Users will have this role assigned.
         $roleid = $this->getDataGenerator()->create_role();
         // Allow the specified capabilities.
         if (!empty($settings['allowedcaps'])) {
@@ -449,6 +451,105 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
                         'and onlysuspended are set, this is probably not what you want!';
         $this->expectExceptionMessage($message);
         core_enrol_external::get_enrolled_users($course->id, $options);
+    }
+
+    /**
+     * Verify get_enrolled_users() initials behaviour with and without userfields.
+     */
+    public function test_get_enrolled_users_initials(): void {
+        $this->resetAfterTest();
+
+        // Create the course and the users.
+        $course = $this->getDataGenerator()->create_course();
+        $coursecontext = \context_course::instance($course->id);
+        $user0 = $this->getDataGenerator()->create_user(['username' => 'user0active']);
+
+        // Create a role to add the allowedcaps. Users will have this role assigned.
+        $roleid = $this->getDataGenerator()->create_role();
+        // Allow the specified capabilities.
+        assign_capability('moodle/course:enrolreview', CAP_ALLOW, $roleid, $coursecontext);
+        assign_capability('moodle/user:viewalldetails', CAP_ALLOW, $roleid, $coursecontext);
+
+        // Enrol the user in the course.
+        $this->getDataGenerator()->enrol_user($user0->id, $course->id, $roleid);
+
+        // Switch to the enrolled user so the external function has a valid course context.
+        $this->setUser($user0);
+
+        // Case 1: No userfields requested => initials must be returned.
+        $options = [
+            ['name' => 'onlyactive', 'value' => true],
+        ];
+        $activeusers = core_enrol_external::get_enrolled_users($course->id, $options);
+
+        // We need to execute the return values cleaning process to simulate the web service server.
+        $activeusers = external_api::clean_returnvalue(core_enrol_external::get_enrolled_users_returns(), $activeusers);
+        $this->assertCount(1, $activeusers);
+        $this->assertArrayHasKey('initials', $activeusers[0]);
+
+        // Case 2: userfields requested but "initials" not included => initials must NOT be returned.
+        $options = [
+            ['name' => 'onlyactive', 'value' => true],
+            ['name' => 'userfields', 'value' => 'id,username'],
+        ];
+        $activeusers = core_enrol_external::get_enrolled_users($course->id, $options);
+        $activeusers = external_api::clean_returnvalue(core_enrol_external::get_enrolled_users_returns(), $activeusers);
+        $this->assertCount(1, $activeusers);
+        $this->assertArrayNotHasKey('initials', $activeusers[0]);
+
+        // Case 3: userfields requested including "initials" => initials must be returned.
+        $options = [
+            ['name' => 'onlyactive', 'value' => true],
+            ['name' => 'userfields', 'value' => 'id,username,initials'],
+        ];
+        $activeusers = core_enrol_external::get_enrolled_users($course->id, $options);
+        $activeusers = external_api::clean_returnvalue(core_enrol_external::get_enrolled_users_returns(), $activeusers);
+        $this->assertCount(1, $activeusers);
+        $this->assertArrayHasKey('initials', $activeusers[0]);
+    }
+
+    /**
+     * Test initials behaviour using the default name fields (no userfields option).
+     */
+    public function test_get_enrolled_users_initials_alternative_names(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course();
+        $user1 = $this->getDataGenerator()->create_user([
+            'firstname' => 'John',
+            'lastname' => 'Smith',
+            'middlename' => 'William',
+        ]);
+        $users[$user1->id] = $user1;
+        $user2 = $this->getDataGenerator()->create_user([
+            'firstname' => 'María',
+            'lastname' => 'García',
+            'firstnamephonetic' => 'Maria',
+            'lastnamephonetic' => 'Garcia',
+        ]);
+        $users[$user2->id] = $user2;
+        $user3 = $this->getDataGenerator()->create_user([
+            'firstname' => 'Robert',
+            'lastname' => 'Johnson',
+            'alternatename' => 'Bob',
+        ]);
+        $users[$user3->id] = $user3;
+
+        $this->getDataGenerator()->enrol_user($user1->id, $course->id);
+        $this->getDataGenerator()->enrol_user($user2->id, $course->id);
+        $this->getDataGenerator()->enrol_user($user3->id, $course->id);
+
+        $result = core_enrol_external::get_enrolled_users($course->id);
+        // We need to execute the return values cleaning process to simulate the web service server.
+        $result = external_api::clean_returnvalue(core_enrol_external::get_enrolled_users_returns(), $result);
+
+        // Default format (firstname lastname): initials must match core_user::get_initials().
+        foreach ($result as $user) {
+            $this->assertNotEmpty($user['initials']);
+            $expectedinitials = core_user::get_initials($users[$user['id']]);
+            $this->assertEquals($expectedinitials, $user['initials']);
+        }
     }
 
     /**
@@ -1067,7 +1168,80 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $expecteduserlist = $result[0]['users'];
         $expecteduser = reset($expecteduserlist);
         $this->assertEquals(1, count($expecteduserlist));
+        // The returned user must contain a valid user structure.
+        $this->assertArrayHasKey('id', $expecteduser);
         $this->assertEquals($data->student1->id, $expecteduser['id']);
+        // With userfields restricted to id, initials should not be present.
+        $this->assertArrayNotHasKey('initials', $expecteduser);
+    }
+
+    /**
+     * Test get_enrolled_users_with_capability initials behaviour with and without userfields.
+     */
+    public function test_get_enrolled_users_with_capability_initials(): void {
+        $capability = 'moodle/course:viewparticipants';
+        $data = $this->get_enrolled_users_with_capability_setup($capability);
+
+        // Case 1: No userfields requested => initials must be returned.
+        $result = core_enrol_external::get_enrolled_users_with_capability(
+            [
+                'coursecapabilities' => [
+                    'courseid' => $data->course->id,
+                    'capabilities' => [
+                        $capability,
+                    ],
+                ],
+            ],
+            []
+        );
+        $result = external_api::clean_returnvalue(core_enrol_external::get_enrolled_users_with_capability_returns(), $result);
+        $expecteduserlist = $result[0]['users'];
+        $this->assertEquals(2, count($expecteduserlist));
+        foreach ($expecteduserlist as $user) {
+            $this->assertArrayHasKey('initials', $user);
+        }
+
+        // Case 2: userfields requested but "initials" not included => initials must NOT be returned.
+        $result = core_enrol_external::get_enrolled_users_with_capability(
+            [
+                'coursecapabilities' => [
+                    'courseid' => $data->course->id,
+                    'capabilities' => [
+                        $capability,
+                    ],
+                ],
+            ],
+            [
+                ['name' => 'userfields', 'value' => 'id,firstname'],
+            ]
+        );
+        $result = external_api::clean_returnvalue(core_enrol_external::get_enrolled_users_with_capability_returns(), $result);
+        $expecteduserlist = $result[0]['users'];
+        $this->assertEquals(2, count($expecteduserlist));
+        foreach ($expecteduserlist as $user) {
+            $this->assertArrayNotHasKey('initials', $user);
+        }
+
+        // Case 3: userfields requested including "initials" => initials must be returned.
+        $result = core_enrol_external::get_enrolled_users_with_capability(
+            [
+                'coursecapabilities' => [
+                    'courseid' => $data->course->id,
+                    'capabilities' => [
+                        $capability,
+                    ],
+                ],
+            ],
+            [
+                ['name' => 'userfields', 'value' => 'id,firstname,initials'],
+            ]
+        );
+        $result = external_api::clean_returnvalue(core_enrol_external::get_enrolled_users_with_capability_returns(), $result);
+        $expecteduserlist = $result[0]['users'];
+        $this->assertEquals(2, count($expecteduserlist));
+        foreach ($expecteduserlist as $user) {
+            $this->assertArrayHasKey('initials', $user);
+        }
     }
 
     /**
@@ -1190,8 +1364,8 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
      * @param array $customdata The data we are providing to the webservice.
      * @param bool $expectedresult The result we are expecting to receive from the webservice.
      * @param bool $validationerror The validationerror we are expecting to receive from the webservice.
-     * @dataProvider submit_user_enrolment_form_provider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('submit_user_enrolment_form_provider')]
     public function test_submit_user_enrolment_form($customdata, $expectedresult, $validationerror): void {
         global $CFG, $DB;
 
@@ -1266,6 +1440,174 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
             $ue = $DB->get_record('user_enrolments', ['id' => $ueid], '*', MUST_EXIST);
             $this->assertEquals($formdata['status'], $ue->status);
         }
+    }
+
+    /**
+     * Disabling both dates must not turn the previous enrolment period into an end date near the Unix epoch.
+     */
+    public function test_submit_user_enrolment_form_disables_dates(): void {
+        global $CFG, $DB;
+
+        $this->resetAfterTest();
+        $generator = self::getDataGenerator();
+        $course = $generator->create_course();
+        $student = $generator->create_user();
+        $teacher = $generator->create_user();
+        $manualplugin = enrol_get_plugin('manual');
+        $instance = $DB->get_record('enrol', ['courseid' => $course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        $studentroleid = $DB->get_field('role', 'id', ['shortname' => 'student'], MUST_EXIST);
+        $teacherroleid = $DB->get_field('role', 'id', ['shortname' => 'editingteacher'], MUST_EXIST);
+        $start = strtotime('2026-01-01 12:00:00 UTC');
+        $manualplugin->enrol_user($instance, $student->id, $studentroleid, $start, $start + 7 * DAYSECS);
+        $manualplugin->enrol_user($instance, $teacher->id, $teacherroleid);
+        $ue = $DB->get_record('user_enrolments', ['enrolid' => $instance->id, 'userid' => $student->id], '*', MUST_EXIST);
+
+        $teacher->ignoresesskey = true;
+        self::setUser($teacher);
+        require_once($CFG->dirroot . '/enrol/editenrolment_form.php');
+        $form = new enrol_user_enrolment_form(null, [
+            'ue' => $ue,
+            'enrolinstancename' => $manualplugin->get_instance_name($instance),
+            'modal' => true,
+        ]);
+        $this->assertEquals([7 * DAYSECS], (new \ReflectionProperty(\moodleform::class, '_form'))
+            ->getValue($form)->getElementValue('duration'));
+
+        $formdata = enrol_user_enrolment_form::mock_generate_submit_keys([
+            'ue' => $ue->id,
+            'status' => ENROL_USER_ACTIVE,
+            'timestart' => ['day' => 1, 'month' => 1, 'year' => 2026, 'hour' => 12, 'minute' => 0],
+            'timeend' => ['day' => 8, 'month' => 1, 'year' => 2026, 'hour' => 12, 'minute' => 0],
+        ]);
+        $result = core_enrol_external::submit_user_enrolment_form(http_build_query($formdata));
+        $this->assertTrue($result['result']);
+
+        $ue = $DB->get_record('user_enrolments', ['id' => $ue->id], '*', MUST_EXIST);
+        $this->assertEquals(0, $ue->timestart);
+        $this->assertEquals(0, $ue->timeend);
+
+        $formdata['duration'] = 7 * DAYSECS;
+        $result = core_enrol_external::submit_user_enrolment_form(http_build_query($formdata));
+        $this->assertTrue($result['result']);
+        $ue = $DB->get_record('user_enrolments', ['id' => $ue->id], '*', MUST_EXIST);
+        $this->assertEquals(0, $ue->timeend);
+
+        $form = new enrol_user_enrolment_form(null, [
+            'ue' => $ue,
+            'enrolinstancename' => $manualplugin->get_instance_name($instance),
+            'modal' => true,
+        ]);
+        $mform = (new \ReflectionProperty(\moodleform::class, '_form'))->getValue($form);
+        $this->assertArrayNotHasKey('enabled', $mform->getElementValue('timestart'));
+        $this->assertArrayNotHasKey('enabled', $mform->getElementValue('timeend'));
+    }
+
+    /**
+     * A period selected explicitly must still calculate an end date from an enabled start date.
+     */
+    public function test_submit_user_enrolment_form_with_period(): void {
+        global $CFG, $DB;
+
+        $this->resetAfterTest();
+        $generator = self::getDataGenerator();
+        $course = $generator->create_course();
+        $student = $generator->create_user();
+        $teacher = $generator->create_user();
+        $manualplugin = enrol_get_plugin('manual');
+        $instance = $DB->get_record('enrol', ['courseid' => $course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        $studentroleid = $DB->get_field('role', 'id', ['shortname' => 'student'], MUST_EXIST);
+        $teacherroleid = $DB->get_field('role', 'id', ['shortname' => 'editingteacher'], MUST_EXIST);
+        $manualplugin->enrol_user($instance, $student->id, $studentroleid);
+        $manualplugin->enrol_user($instance, $teacher->id, $teacherroleid);
+        $ue = $DB->get_record('user_enrolments', ['enrolid' => $instance->id, 'userid' => $student->id], '*', MUST_EXIST);
+
+        $teacher->ignoresesskey = true;
+        self::setUser($teacher);
+        require_once($CFG->dirroot . '/enrol/editenrolment_form.php');
+        $formdata = enrol_user_enrolment_form::mock_generate_submit_keys([
+            'ue' => $ue->id,
+            'status' => ENROL_USER_ACTIVE,
+            'timestart' => ['day' => 1, 'month' => 1, 'year' => 2026, 'hour' => 12, 'minute' => 0, 'enabled' => 1],
+            'timeend' => ['day' => 8, 'month' => 1, 'year' => 2026, 'hour' => 12, 'minute' => 0],
+            'duration' => 7 * DAYSECS,
+        ]);
+        $result = core_enrol_external::submit_user_enrolment_form(http_build_query($formdata));
+        $this->assertTrue($result['result']);
+
+        $ue = $DB->get_record('user_enrolments', ['id' => $ue->id], '*', MUST_EXIST);
+        $this->assertGreaterThan(0, $ue->timestart);
+        $this->assertEquals($ue->timestart + 7 * DAYSECS, $ue->timeend);
+    }
+
+    /**
+     * A changed period must still calculate a new end date when the end date selector is disabled.
+     */
+    public function test_submit_user_enrolment_form_changes_existing_period(): void {
+        global $CFG, $DB;
+
+        $this->resetAfterTest();
+        $generator = self::getDataGenerator();
+        $course = $generator->create_course();
+        $student = $generator->create_user();
+        $teacher = $generator->create_user();
+        $manualplugin = enrol_get_plugin('manual');
+        $instance = $DB->get_record('enrol', ['courseid' => $course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        $studentroleid = $DB->get_field('role', 'id', ['shortname' => 'student'], MUST_EXIST);
+        $teacherroleid = $DB->get_field('role', 'id', ['shortname' => 'editingteacher'], MUST_EXIST);
+        $start = strtotime('2026-01-01 12:00:00 UTC');
+        $manualplugin->enrol_user($instance, $student->id, $studentroleid, $start, $start + 7 * DAYSECS);
+        $manualplugin->enrol_user($instance, $teacher->id, $teacherroleid);
+        $ue = $DB->get_record('user_enrolments', ['enrolid' => $instance->id, 'userid' => $student->id], '*', MUST_EXIST);
+
+        $teacher->ignoresesskey = true;
+        self::setUser($teacher);
+        require_once($CFG->dirroot . '/enrol/editenrolment_form.php');
+        $formdata = enrol_user_enrolment_form::mock_generate_submit_keys([
+            'ue' => $ue->id,
+            'status' => ENROL_USER_ACTIVE,
+            'timestart' => ['day' => 1, 'month' => 1, 'year' => 2026, 'hour' => 12, 'minute' => 0, 'enabled' => 1],
+            'duration' => 14 * DAYSECS,
+        ]);
+        $result = core_enrol_external::submit_user_enrolment_form(http_build_query($formdata));
+        $this->assertTrue($result['result']);
+
+        $ue = $DB->get_record('user_enrolments', ['id' => $ue->id], '*', MUST_EXIST);
+        $this->assertEquals($ue->timestart + 14 * DAYSECS, $ue->timeend);
+    }
+
+    /**
+     * Unticking only the end date must leave the enrolment without an end date, even if it previously had a period.
+     */
+    public function test_submit_user_enrolment_form_disables_end_date_only(): void {
+        global $CFG, $DB;
+        $this->resetAfterTest();
+        $generator = self::getDataGenerator();
+        $course = $generator->create_course();
+        $student = $generator->create_user();
+        $teacher = $generator->create_user();
+        $manualplugin = enrol_get_plugin('manual');
+        $instance = $DB->get_record('enrol', ['courseid' => $course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        $start = strtotime('2026-01-01 12:00:00 UTC');
+        $manualplugin->enrol_user($instance, $student->id, null, $start, $start + 7 * DAYSECS);
+        $manualplugin->enrol_user(
+            $instance,
+            $teacher->id,
+            $DB->get_field('role', 'id', ['shortname' => 'editingteacher'], MUST_EXIST),
+        );
+        $ue = $DB->get_record('user_enrolments', ['enrolid' => $instance->id, 'userid' => $student->id], '*', MUST_EXIST);
+        $teacher->ignoresesskey = true;
+        self::setUser($teacher);
+        require_once($CFG->dirroot . '/enrol/editenrolment_form.php');
+        $formdata = enrol_user_enrolment_form::mock_generate_submit_keys([
+            'ue' => $ue->id,
+            'status' => ENROL_USER_ACTIVE,
+            'timestart' => ['day' => 1, 'month' => 1, 'year' => 2026, 'hour' => 12, 'minute' => 0, 'enabled' => 1],
+        ]);
+        $result = core_enrol_external::submit_user_enrolment_form(http_build_query($formdata));
+        $this->assertTrue($result['result']);
+        $ue = $DB->get_record('user_enrolments', ['id' => $ue->id], '*', MUST_EXIST);
+        $this->assertGreaterThan(0, $ue->timestart);
+        $this->assertEquals(0, $ue->timeend);
     }
 
     /**
@@ -1404,6 +1746,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $this->assertEquals($user1->id, $result['id']);
         $this->assertEquals($user1->email, $result['email']);
         $this->assertEquals(fullname($user1), $result['fullname']);
+        $this->assertEquals(core_user::get_initials($user1), $result['initials']);
 
         $this->setUser($user1);
 
@@ -1423,7 +1766,6 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
     /**
      * Test for core_enrol_external::search_users() when group mode is active.
-     * @covers ::search_users
      */
     public function test_search_users_groupmode(): void {
         global $DB;
@@ -1529,8 +1871,9 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         // Check the fields are the expected ones.
         $this->assertEquals(['id', 'fullname', 'customfields',
-                'profileimageurl', 'profileimageurlsmall', 'department'], array_keys($result1));
+                'profileimageurl', 'profileimageurlsmall', 'department', 'initials'], array_keys($result1));
         $this->assertEquals('Eigh User', $result1['fullname']);
+        $this->assertEquals(core_user::get_initials($user1), $result1['initials']);
         $this->assertEquals('Amphibians', $result1['department']);
 
         // Check the custom fields ONLY include the user identity one.

@@ -63,6 +63,7 @@ $string['blockperiod'] = 'Time period for blocking';
 $string['blockperiod_help'] = 'Students can be blocked from posting more than a given number of posts in a given time period. Users with the capability mod/forum:postwithoutthrottling are exempt from post limits.';
 $string['blockperioddisabled'] = 'Don\'t block';
 $string['blogforum'] = 'Standard forum displayed in a blog-like format';
+$string['browsediscussions'] = 'Browse discussions';
 $string['bynameondate'] = 'by {$a->name} - {$a->date}';
 $string['cachedef_forum_count_discussions'] = 'Forum discussions count';
 $string['cachedef_forum_is_tracked'] = 'Forum tracking status for user';
@@ -174,6 +175,10 @@ $string['disallowsubscription'] = 'Subscription';
 $string['disallowsubscription_help'] = 'This forum has been configured so that you cannot subscribe to discussions.';
 $string['disallowsubscribeteacher'] = 'Subscriptions not allowed (except for teachers)';
 $string['discussion'] = 'Discussion';
+$string['discussion_read_scope_desc'] = 'Allows read-only access to forum discussions and the current user\'s read state.';
+$string['discussion_read_scope_summary'] = 'View forum discussions';
+$string['discussion_write_scope_desc'] = 'Allows access to update the state of forum discussions, such as marking them as read.';
+$string['discussion_write_scope_summary'] = 'Update forum discussions';
 $string['discussionlistsortbycreatedasc'] = 'Sort by creation date in ascending order';
 $string['discussionlistsortbycreateddesc'] = 'Sort by creation date in descending order';
 $string['discussionlistsortbydiscussionasc'] = 'Sort by discussion name in ascending order';
@@ -325,6 +330,7 @@ $string['forum:movediscussions'] = 'Move discussions';
 $string['forum:pindiscussions'] = 'Pin discussions';
 $string['forum:postwithoutthrottling'] = 'Exempt from post threshold';
 $string['forumname'] = 'Forum name';
+$string['forumnottracked'] = 'Read tracking is not available for you in this forum.';
 $string['forumposts'] = 'Forum posts';
 $string['forum:rate'] = 'Rate posts';
 $string['forum:replynews'] = 'Reply to announcements';
@@ -355,6 +361,7 @@ $string['forum:viewrating'] = 'View the total rating you received';
 $string['forum:viewsubscribers'] = 'View subscribers';
 $string['generalforum'] = 'Standard forum for general use';
 $string['generalforums'] = 'General forums';
+$string['gotoalldiscussions'] = 'Go to all discussions';
 $string['gradeitem:forum'] = 'Forum';
 $string['hiddenforumpost'] = 'Hidden forum post';
 $string['hidegraderpanel'] = 'Hide grader panel';
@@ -370,8 +377,8 @@ $string['indicator:socialbreadth_help'] = 'This indicator is based on the social
 $string['indicator:socialbreadthdef'] = 'Forum social';
 $string['indicator:socialbreadthdef_help'] = 'The participant has reached this percentage of the social engagement offered by the Forum activities during this analysis interval (Levels = No participation, Participant alone, Participant with others)';
 $string['indicator:socialbreadthdef_link'] = 'Learning_analytics_indicators#Social_breadth';
-$string['showimmediately'] = 'Show other replies immediately after posting';
-$string['showimmediately_help'] = 'This will show the replies of other participants before reaching the maximum editing time ({$a} minutes). Participants could still change their post during this time.';
+$string['showimmediately'] = 'Show replies immediately after posting';
+$string['showimmediately_help'] = 'Show replies from other participants with no editing time delay ({$a} minutes). A participant can still change their post during this time.';
 $string['starredonly'] = 'Search starred discussions only';
 $string['indexoutoftotal'] = '{$a->index} out of {$a->total}';
 $string['inforum'] = 'in {$a}';
@@ -433,16 +440,16 @@ $string['modenested'] = 'Display replies in nested form';
 $string['modenestedv2'] = 'Display replies in experimental nested form';
 $string['modethreaded'] = 'Display replies in threaded form';
 $string['modulename'] = 'Forum';
-$string['modulename_help'] = '###### Key features
-- Include text, images, or files in forum posts
-- Allow participants to subscribe to forums so they receive notifications of new posts
-- Grade a student\'s overall participation across the forum, or grade individual posts separately
+$string['modulename_help'] = '#### Key features
+* Include text, images, or files in forum posts
+* Allow participants to subscribe to forums so they receive notifications of new posts
+* Grade a student\'s overall participation across the forum, or grade individual posts separately
 
-###### Ways to use it
-- Run a Q&A board where students ask and answer each other\'s questions
-- Host discussions linked to course readings
-- Create a social space where students get to know each other
-- Continue a class debate after a face-to-face session';
+#### Ways to use it
+* Run a question and answer board where students ask and answer each other\'s questions
+* Host discussions linked to course readings
+* Create a social space where students get to know each other
+* Continue a class debate after a face-to-face session';
 $string['modulename_link'] = 'mod/forum/view';
 $string['modulename_summary'] = 'Create online discussions where participants can post and reply.';
 $string['modulenameplural'] = 'Forums';
@@ -458,6 +465,7 @@ $string['namenews'] = 'Announcements';
 $string['namenews_help'] = 'The course announcements forum is a special forum for announcements and is automatically created when a course is created. A course can have only one announcements forum. Only teachers and administrators can post announcements. The "Latest announcements" block will display recent announcements.';
 $string['namesocial'] = 'Social forum';
 $string['nameteacher'] = 'Teacher forum';
+$string['nextdiscussion'] = 'Next discussion';
 $string['nextdiscussiona'] = 'Next discussion: {$a}';
 $string['nextuser'] = 'Save changes and proceed to the next user';
 $string['newforumposts'] = 'New forum posts';
@@ -513,12 +521,13 @@ $string['pindiscussion'] = 'Pin this discussion';
 $string['pinupdated'] = 'The pin option has been updated.';
 $string['posttomygroups'] = 'Post a copy to all groups';
 $string['posttomygroups_help'] = 'Posts a copy of this message to all groups you have access to. Participants in groups you do not have access to will not see this post';
+$string['prevdiscussion'] = 'Previous discussion';
 $string['prevdiscussiona'] = 'Previous discussion: {$a}';
 $string['pluginadministration'] = 'Forum administration';
 $string['pluginname'] = 'Forum';
 $string['post'] = 'Post';
-$string['postadded'] = '<p>Your post was successfully added.</p> <p>You have {$a} to edit it if you want to make any changes.</p>';
-$string['postaddedsuccess'] = 'Your post was successfully added.';
+$string['postadded'] = '<p>Your post was added.</p> <p>You have {$a} to edit it if you want to make any changes.</p>';
+$string['postaddedsuccess'] = 'Post added.';
 $string['postaddedtimeleft'] = 'You have {$a} to edit it if you want to make any changes.';
 $string['postbymailsuccess'] = 'Your reply "{$a->subject}" was successfully posted: {$a->discussionurl}';
 $string['postbymailsuccess_html'] = 'Your reply <a href="{$a->discussionurl}">{$a->subject}</a> was successfully posted.';
@@ -798,3 +807,7 @@ $string['tagsdeleted'] = 'Forum tags have been deleted';
 
 // Deprecated since Moodle 5.0.
 $string['re'] = 'Re:';
+
+// Deprecated since Moodle 5.3.
+$string['nonextdiscussion'] = 'No next discussion available';
+$string['noprevdiscussion'] = 'No previous discussion available';

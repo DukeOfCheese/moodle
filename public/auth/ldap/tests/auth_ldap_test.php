@@ -46,6 +46,7 @@ use auth_ldap\task\{
  * @copyright  2013 Petr Skoda {@link http://skodak.org}
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\auth_plugin_ldap::class)]
 final class auth_ldap_test extends \advanced_testcase {
 
     public static function setUpBeforeClass(): void {
@@ -81,10 +82,10 @@ final class auth_ldap_test extends \advanced_testcase {
     /**
      * General auth_ldap testcase
      *
-     * @dataProvider auth_ldap_provider
      * @param int $pagesize Value to be configured in settings controlling page size.
      * @param int $subcontext Value to be configured in settings controlling searching in subcontexts.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('auth_ldap_provider')]
     public function test_auth_ldap(int $pagesize, int $subcontext): void {
         global $DB;
 
@@ -182,7 +183,7 @@ final class auth_ldap_test extends \advanced_testcase {
         $this->assertEquals(0, $DB->count_records('role_assignments'));
 
         /** @var \auth_plugin_ldap $auth */
-        $auth = get_auth_plugin('ldap');
+        $auth = \core\di::get(\core\authentication::class)->get_plugin('ldap');
 
         ob_start();
         $sink = $this->redirectEvents();
@@ -242,7 +243,7 @@ final class auth_ldap_test extends \advanced_testcase {
         set_config('removeuser', AUTH_REMOVEUSER_SUSPEND, 'auth_ldap');
 
         /** @var \auth_plugin_ldap $auth */
-        $auth = get_auth_plugin('ldap');
+        $auth = \core\di::get(\core\authentication::class)->get_plugin('ldap');
 
         ob_start();
         $sink = $this->redirectEvents();
@@ -306,7 +307,7 @@ final class auth_ldap_test extends \advanced_testcase {
         set_config('removeuser', AUTH_REMOVEUSER_FULLDELETE, 'auth_ldap');
 
         /** @var \auth_plugin_ldap $auth */
-        $auth = get_auth_plugin('ldap');
+        $auth = \core\di::get(\core\authentication::class)->get_plugin('ldap');
 
         $this->delete_ldap_user($connection, $topdn, 1);
 
@@ -359,7 +360,7 @@ final class auth_ldap_test extends \advanced_testcase {
         set_config('sync_updateuserchunk', 1, 'auth_ldap');
 
         /** @var auth_plugin_ldap $auth */
-        $auth = get_auth_plugin('ldap');
+        $auth = \core\di::get(\core\authentication::class)->get_plugin('ldap');
 
         $count = 0;
         ob_start();
@@ -395,6 +396,52 @@ final class auth_ldap_test extends \advanced_testcase {
     }
 
     /**
+     * Data provider for {@see test_prevent_local_passwords}.
+     *
+     * @return array[]
+     */
+    public static function prevent_local_passwords_provider(): array {
+        return [
+            'Not set (default)' => [null, true],
+            'Caching allowed' => ['0', false],
+            'Caching prevented' => ['1', true],
+        ];
+    }
+
+    /**
+     * Test LDAP user passwords are only stored in the Moodle database when the site allows it.
+     *
+     * @param string|null $preventpassindb Value of the preventpassindb setting, null when not set.
+     * @param bool $expected Whether local passwords are prevented.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('prevent_local_passwords_provider')]
+    public function test_prevent_local_passwords(?string $preventpassindb, bool $expected): void {
+        global $DB;
+
+        $this->resetAfterTest();
+
+        unset_config('preventpassindb', 'auth_ldap');
+        if ($preventpassindb !== null) {
+            set_config('preventpassindb', $preventpassindb, 'auth_ldap');
+        }
+
+        $ldap = new \auth_plugin_ldap();
+        $this->assertSame($expected, $ldap->prevent_local_passwords());
+
+        // Updating the password, as done after each login, stores a hash only when caching is allowed.
+        $user = $this->getDataGenerator()->create_user(['auth' => 'ldap']);
+        $passwordapi = \core\di::get(\core\authentication\password::class);
+        $passwordapi->update($user, 'Ldap-Password-1');
+
+        $user = $DB->get_record('user', ['id' => $user->id]);
+        if ($expected) {
+            $this->assertSame(AUTH_PASSWORD_NOT_CACHED, $user->password);
+        } else {
+            $this->assertTrue($passwordapi->validate($user, 'Ldap-Password-1'));
+        }
+    }
+
+    /**
      * Test logging in via LDAP calls a user_loggedin event.
      */
     public function test_ldap_user_loggedin_event(): void {
@@ -413,7 +460,7 @@ final class auth_ldap_test extends \advanced_testcase {
         set_cache_flag($ldap->pluginconfig . '/ntlmsess', sesskey(), $user->username, AUTH_NTLMTIMEOUT);
 
         // We are going to need to set the sesskey as the user's password in order for the LDAP log in to work.
-        update_internal_user_password($user, sesskey());
+        \core\di::get(\core\authentication\password::class)->update($user, sesskey());
 
         // The function ntlmsso_finish is responsible for triggering the event, so call it directly and catch the event.
         $sink = $this->redirectEvents();
@@ -533,7 +580,7 @@ final class auth_ldap_test extends \advanced_testcase {
         $this->assertEquals(0, $DB->count_records('role_assignments'));
 
         /** @var \auth_plugin_ldap $auth */
-        $auth = get_auth_plugin('ldap');
+        $auth = \core\di::get(\core\authentication::class)->get_plugin('ldap');
 
         $sink = $this->redirectEvents();
         $mailsink = $this->redirectEmails();
@@ -584,7 +631,7 @@ final class auth_ldap_test extends \advanced_testcase {
     }
 
     protected function enable_plugin() {
-        $auths = get_enabled_auth_plugins();
+        $auths = \core\di::get(\core\authentication::class)->get_enabled_plugins();
         if (!in_array('ldap', $auths)) {
             $auths[] = 'ldap';
 

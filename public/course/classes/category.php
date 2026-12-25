@@ -733,6 +733,35 @@ class core_course_category implements renderable, cacheable_object, IteratorAggr
     }
 
     /**
+     * Get a paging option (offset or limit) as an integer.
+     *
+     * Values too large to be represented as an integer (for example, a float) are capped to PHP_INT_MAX/PHP_INT_MIN
+     * rather than relying on an out-of-range float to integer cast, which is deprecated in PHP 8.5.
+     *
+     * @param array $options Options array
+     * @param string $name Name of the option
+     * @return int The value, or 0 if the option is not set or empty
+     */
+    private static function get_paging_option(array $options, string $name): int {
+        if (empty($options[$name])) {
+            return 0;
+        }
+        $value = $options[$name];
+        if (is_float($value)) {
+            if (is_nan($value)) {
+                return 0;
+            }
+            if ($value >= PHP_INT_MAX) {
+                return PHP_INT_MAX;
+            }
+            if ($value <= PHP_INT_MIN) {
+                return PHP_INT_MIN;
+            }
+        }
+        return (int) $value;
+    }
+
+    /**
      * Returns the entry from categories tree and makes sure the application-level tree cache is built
      *
      * The following keys can be requested:
@@ -1176,7 +1205,7 @@ class core_course_category implements renderable, cacheable_object, IteratorAggr
         $ctxselect = context_helper::get_preload_record_columns_sql('ctx');
         $fields = array('c.id', 'c.category', 'c.sortorder',
                         'c.shortname', 'c.fullname', 'c.idnumber',
-                        'c.startdate', 'c.enddate', 'c.visible', 'c.cacherev');
+                        'c.startdate', 'c.enddate', 'c.visible', 'c.cacherev', 'c.deletioninprogress');
         if (!empty($options['summary'])) {
             $fields[] = 'c.summary';
             $fields[] = 'c.summaryformat';
@@ -1336,14 +1365,9 @@ class core_course_category implements renderable, cacheable_object, IteratorAggr
         } else {
             $sortfields = array('sortorder' => 1);
         }
-        $limit = null;
-        if (!empty($options['limit']) && (int)$options['limit']) {
-            $limit = (int)$options['limit'];
-        }
-        $offset = 0;
-        if (!empty($options['offset']) && (int)$options['offset']) {
-            $offset = (int)$options['offset'];
-        }
+
+        $offset = self::get_paging_option($options, 'offset') ?: 0;
+        $limit = self::get_paging_option($options, 'limit') ?: null;
 
         // First retrieve list of user-visible and sorted children ids from cache.
         $sortedids = $coursecatcache->get('c'. $this->id. ':'.  serialize($sortfields));
@@ -1583,8 +1607,9 @@ class core_course_category implements renderable, cacheable_object, IteratorAggr
      */
     public static function search_courses($search, $options = array(), $requiredcapabilities = array()) {
         global $DB;
-        $offset = !empty($options['offset']) ? $options['offset'] : 0;
-        $limit = !empty($options['limit']) ? $options['limit'] : null;
+
+        $offset = self::get_paging_option($options, 'offset') ?: 0;
+        $limit = self::get_paging_option($options, 'limit') ?: null;
         $sortfields = !empty($options['sort']) ? $options['sort'] : array('sortorder' => 1);
 
         $coursecatcache = cache::make('core', 'coursecat');
@@ -1813,9 +1838,10 @@ class core_course_category implements renderable, cacheable_object, IteratorAggr
      */
     public function get_courses($options = array()) {
         global $DB;
+
         $recursive = !empty($options['recursive']);
-        $offset = !empty($options['offset']) ? $options['offset'] : 0;
-        $limit = !empty($options['limit']) ? $options['limit'] : null;
+        $offset = self::get_paging_option($options, 'offset') ?: 0;
+        $limit = self::get_paging_option($options, 'limit') ?: null;
         $sortfields = !empty($options['sort']) ? $options['sort'] : array('sortorder' => 1);
 
         if (!$this->id && !$recursive) {
@@ -2066,6 +2092,9 @@ class core_course_category implements renderable, cacheable_object, IteratorAggr
 
         // Delete all events in the category.
         $DB->delete_records('event', array('categoryid' => $this->id));
+
+        // Delete all event subscriptions in the category.
+        $DB->delete_records('event_subscriptions', ['categoryid' => $this->id]);
 
         // Finally delete the category and it's context.
         $categoryrecord = $this->get_db_record();

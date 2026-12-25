@@ -35,8 +35,8 @@ use core_privacy\tests\request\content_writer;
  * @package    core_ai
  * @copyright  2024 Matt Porritt <matt.porritt@moodle.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \core_ai\provider
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_ai\provider::class)]
 final class provider_test extends \advanced_testcase {
 
     /** @var \core_ai\manager */
@@ -293,12 +293,12 @@ final class provider_test extends \advanced_testcase {
                 ];
                 $name = 'action_generate_text';
                 $data = $writer->get_related_data($subcontexts, $name);
-                $this->assertEquals('generate_text', $data->actionname);
+                $this->assertEquals(generate_text::class, $data->actionname);
                 $this->assertEquals($course1context->id, $data->contextid);
                 $this->assertEquals('This is a test prompt 1', $data->prompt);
                 $this->assertEquals('This is the generated content 1', $data->generatedcontent);
                 $this->assertEquals('9', $data->prompttokens);
-                $this->assertEquals('12', $data->completiontoken);
+                $this->assertEquals('12', $data->completiontokens);
                 $this->assertEquals(get_string('yes'), $data->success);
                 $this->assertEquals('gpt-4o', $data->model);
             }
@@ -311,12 +311,12 @@ final class provider_test extends \advanced_testcase {
                 ];
                 $name = 'action_generate_text';
                 $data = $writer->get_related_data($subcontexts, $name);
-                $this->assertEquals('generate_text', $data->actionname);
+                $this->assertEquals(generate_text::class, $data->actionname);
                 $this->assertEquals($course2context->id, $data->contextid);
                 $this->assertEquals('This is a test prompt 2', $data->prompt);
                 $this->assertEquals('This is the generated content 2', $data->generatedcontent);
                 $this->assertEquals('10', $data->prompttokens);
-                $this->assertEquals('15', $data->completiontoken);
+                $this->assertEquals('15', $data->completiontokens);
                 $this->assertEquals(get_string('yes'), $data->success);
                 $this->assertEquals('gpt-4o', $data->model);
             }
@@ -399,7 +399,7 @@ final class provider_test extends \advanced_testcase {
                 ];
                 $name = 'action_generate_image';
                 $data = $writer->get_related_data($subcontexts, $name);
-                $this->assertEquals('generate_image', $data->actionname);
+                $this->assertEquals(generate_image::class, $data->actionname);
                 $this->assertEquals($course1context->id, $data->contextid);
                 $this->assertEquals('This is a test prompt 1', $data->prompt);
                 $this->assertEquals('1', $data->numberimages);
@@ -419,7 +419,7 @@ final class provider_test extends \advanced_testcase {
                 ];
                 $name = 'action_generate_image';
                 $data = $writer->get_related_data($subcontexts, $name);
-                $this->assertEquals('generate_image', $data->actionname);
+                $this->assertEquals(generate_image::class, $data->actionname);
                 $this->assertEquals($course2context->id, $data->contextid);
                 $this->assertEquals('This is a test prompt 2', $data->prompt);
                 $this->assertEquals('2', $data->numberimages);
@@ -509,12 +509,12 @@ final class provider_test extends \advanced_testcase {
                 ];
                 $name = 'action_summarise_text';
                 $data = $writer->get_related_data($subcontexts, $name);
-                $this->assertEquals('summarise_text', $data->actionname);
+                $this->assertEquals(summarise_text::class, $data->actionname);
                 $this->assertEquals($course1context->id, $data->contextid);
                 $this->assertEquals('This is a test prompt 1', $data->prompt);
                 $this->assertEquals('This is the generated content 1', $data->generatedcontent);
                 $this->assertEquals('9', $data->prompttokens);
-                $this->assertEquals('12', $data->completiontoken);
+                $this->assertEquals('12', $data->completiontokens);
                 $this->assertEquals(get_string('yes'), $data->success);
                 $this->assertEquals('gpt-4o', $data->model);
             }
@@ -527,12 +527,12 @@ final class provider_test extends \advanced_testcase {
                 ];
                 $name = 'action_summarise_text';
                 $data = $writer->get_related_data($subcontexts, $name);
-                $this->assertEquals('summarise_text', $data->actionname);
+                $this->assertEquals(summarise_text::class, $data->actionname);
                 $this->assertEquals($course2context->id, $data->contextid);
                 $this->assertEquals('This is a test prompt 2', $data->prompt);
                 $this->assertEquals('This is the generated content 2', $data->generatedcontent);
                 $this->assertEquals('10', $data->prompttokens);
-                $this->assertEquals('15', $data->completiontoken);
+                $this->assertEquals('15', $data->completiontokens);
                 $this->assertEquals(get_string('yes'), $data->success);
                 $this->assertEquals('gpt-4o', $data->model);
             }

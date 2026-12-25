@@ -118,7 +118,6 @@ Feature: Upload users
     And I press "Upload users"
     Then I should see "Upload users preview"
     And I should see "boost"
-    And I should see "classic"
     And I should see "No theme is defined for this user."
     And I should see "Theme \"somefaketheme\" is not installed and will be ignored."
     And I press "Upload users"
@@ -127,9 +126,9 @@ Feature: Upload users
     # Boost check.
     And I am on the "jonest@example.com" "user > editing" page
     And I should see "Boost"
-    # Classic check.
+    # Boost check for the second user.
     And I am on the "reznor@example.com" "user > editing" page
-    And I should see "Classic"
+    And I should see "Boost"
 
   @javascript
   Scenario: Upload users setting their user theme when allowuserthemes is false
@@ -148,7 +147,6 @@ Feature: Upload users
     And I press "Upload users"
     Then I should see "Upload users preview"
     And I should see "boost"
-    And I should see "classic"
     And I press "Upload users"
     And I should see "User themes are not enabled, so any included in the upload users file will be ignored."
     And I should see "Users created: 4"
@@ -169,8 +167,7 @@ Feature: Upload users
     Then I should see "Upload users preview"
     And I press "Upload users"
     # Check user enrolment start date and period
-    And I am on "Maths" course homepage
-    Then I navigate to course participants
+    And I am on the "Maths" "enrolled users" page
     And I click on "Manual enrolments" "link" in the "Student One" "table_row"
     Then I should see "1 January 2019" in the "Enrolment starts" "table_row"
     And I should not see "Enrolment ends"
@@ -298,7 +295,7 @@ Feature: Upload users
     And I should not see "Frodo Baggins"
 
   @javascript
-  Scenario: Create a new user when matching them on email where where the username already exists
+  Scenario: Create a new user when matching them on email where the username already exists
     Given the following "users" exist:
       | username | firstname | lastname | email               |
       | bilbob   | Samwise   | Gamgee   | samwise@example.com |
@@ -318,3 +315,28 @@ Feature: Upload users
     And I navigate to "Users > Accounts > Browse list of users" in site administration
     And I should see "Samwise Gamgee"
     And I should see "Frodo Baggins"
+
+  @javascript
+  Scenario: Rename a username to an existing username when matching on email
+    Given the following "users" exist:
+      | username   | firstname | lastname | email                  |
+      | firstuser  | First     | User     | firstuser@example.com  |
+      | seconduser | Second    | User     | seconduser@example.com |
+      | thirduser  | Third     | User     | thirduser@example.com  |
+      | fifthuser  | Fifth     | User     | fifthuser@example.com  |
+    And I log in as "admin"
+    And I navigate to "Users > Accounts > Upload users" in site administration
+    When I upload "lib/tests/fixtures/upload_users_email_matching_oldusername.csv" file to "File" filemanager
+    And I press "Upload users"
+    Then I should see "Upload users preview"
+    And I set the following fields to these values:
+      | Upload type            | Add new and update existing users |
+      | Allow renames          | Yes                               |
+      | Match on email address | Yes                               |
+    And I press "Upload users"
+    And I should see "User not renamed - the new username is already in use"
+    And I should see "User not added - username already exists under a different email"
+    And I should see "Users created: 1"
+    And I should see "Users renamed: 2"
+    And I should see "Rename errors: 2"
+    And I should see "Users skipped: 1"

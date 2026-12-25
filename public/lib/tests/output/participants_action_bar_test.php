@@ -30,14 +30,16 @@ final class participants_action_bar_test extends \advanced_testcase {
     /**
      * Test the get_content_for_select function
      *
-     * @dataProvider get_content_for_select_provider
      * @param string $type Whether we are checking content in the course/module
      * @param int    $expectedcount Expected number of 1st level tertiary items
      * @param array  $expecteditems Expected keys of the 1st level tertiary items.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_content_for_select_provider')]
     public function test_get_content_for_select($type, $expectedcount, $expecteditems): void {
         global $PAGE;
         $this->resetAfterTest();
+        $this->setAdminUser();
+
         $course = $this->getDataGenerator()->create_course();
         $module = $this->getDataGenerator()->create_module('assign', [
             'course' => $course->id
@@ -52,7 +54,6 @@ final class participants_action_bar_test extends \advanced_testcase {
             $PAGE->set_cm($cm);
         }
 
-        $this->setAdminUser();
         $PAGE->set_url($url);
         $PAGE->set_context($context);
         $output = new participants_action_bar($course, $PAGE, null);

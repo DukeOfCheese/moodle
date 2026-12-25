@@ -25,8 +25,8 @@ use Psr\Container\ContainerInterface;
  * @package   core
  * @copyright 2024 Andrew Nicols <andrew@nicols.co.uk>
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers    \core\di
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core\di::class)]
 final class di_test extends \advanced_testcase {
     /**
      * Test that the get_container method returns the Container Instance and stores it statically.
@@ -125,9 +125,8 @@ final class di_test extends \advanced_testcase {
 
     /**
      * Test that a client mocked in a previous test does not bleed.
-     *
-     * @depends test_mocked_client_test_one
      */
+    #[\PHPUnit\Framework\Attributes\Depends('test_mocked_client_test_one')]
     public function test_mocked_client_test_two(Stub $mockedclient): void {
         $client = di::get_container()->get(http_client::class);
         $this->assertInstanceOf(http_client::class, $client);
@@ -136,12 +135,24 @@ final class di_test extends \advanced_testcase {
     }
 
     /**
-     * Test that the container will return the $DB global as a moodle_database instance.
+     * Test that the container returns a proxy which always defers to the current $DB global.
      */
     public function test_fetch_moodle_database(): void {
         global $DB;
 
-        $this->assertEquals($DB, di::get(\moodle_database::class));
+        $proxy = di::get(\moodle_database::class);
+        $this->assertInstanceOf(\core\dml\database_proxy::class, $proxy);
+        $this->assertSame($DB->get_prefix(), $proxy->get_prefix());
+
+        // The proxy must follow a replaced $DB, and must fail clearly if $DB is not set.
+        $realdb = $DB;
+        try {
+            $DB = null;
+            $this->expectException(\coding_exception::class);
+            $proxy->get_prefix();
+        } finally {
+            $DB = $realdb;
+        }
     }
 
     /**
@@ -158,5 +169,32 @@ final class di_test extends \advanced_testcase {
             get_string_manager(),
             $stringmanager,
         );
+    }
+
+    /**
+     * Ensure that attribute-based injection works by using the `make` command.
+     */
+    public function test_attribute_injection_enabled(): void {
+        $example = di::make(\core\tests\di\example_class::class);
+        $this->assertInstanceOf(\core\formatting::class, $example->formatter);
+    }
+
+    /**
+     * Ensure that the make method returns a new instance, rather than a previously resolved one.
+     */
+    public function test_make_with_params(): void {
+        $first = di::make(\core\output\core_renderer::class, [
+            'page' => new \moodle_page(),
+            'target' => \RENDERER_TARGET_CLI,
+        ]);
+        $this->assertInstanceOf(\core\output\core_renderer::class, $first);
+
+        $second = di::make(\core\output\core_renderer::class, [
+            'page' => new \moodle_page(),
+            'target' => \RENDERER_TARGET_CLI,
+        ]);
+        $this->assertInstanceOf(\core\output\core_renderer::class, $second);
+
+        $this->assertNotSame($first, $second);
     }
 }

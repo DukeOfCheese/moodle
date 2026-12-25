@@ -27,8 +27,9 @@ require_once(__DIR__ . '/../../../tests/ai_test_trait.php');
  * @package    aiplacement_editor
  * @copyright  2024 Huong Nguyen <huongnv13@gmail.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \aiplacement_editor\utils
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\aiplacement_editor\utils::class)]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\aiplacement_editor\placement::class, 'is_available_in_context')]
 final class utils_test extends \advanced_testcase {
     use ai_test_trait;
 
@@ -97,7 +98,7 @@ final class utils_test extends \advanced_testcase {
         $actionname = 'generate_text';
         $actionclass = 'core_ai\\aiactions\\' . $actionname;
         set_config('enabled', 0, 'aiplacement_editor');
-        set_config($actionname, 0, 'aiplacement_editor');
+        set_config('enabledactions', json_encode([$actionclass => 0]), 'aiplacement_editor');
         assign_capability("aiplacement/editor:{$actionname}", CAP_PROHIBIT, $this->teacherrole->id, $this->context);
         $this->setUser($this->users[2]);
 
@@ -127,7 +128,7 @@ final class utils_test extends \advanced_testcase {
 
         // Enable the action for the placement plugin.
         // All requirements should now be met.
-        set_config($actionname, 1, 'aiplacement_editor');
+        set_config('enabledactions', json_encode([$actionclass => 1]), 'aiplacement_editor');
         $this->assertTrue(utils::is_html_editor_placement_action_available(
             context: $this->context,
             actionname: $actionname,
@@ -136,12 +137,20 @@ final class utils_test extends \advanced_testcase {
     }
 
     /**
+     * Test the contexts where the placement is available.
+     */
+    public function test_is_available_in_context(): void {
+        $this->assertTrue(placement::is_available_in_context($this->context));
+        $this->assertTrue(placement::is_available_in_context(\context_system::instance()));
+    }
+
+    /**
      * Test get_actions_available method.
      *
      * @param array $actionstouse The actions to use.
      * @param int $expectedcount Expected count of actions.
-     * @dataProvider html_editor_placement_actions_available_provider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('html_editor_placement_actions_available_provider')]
     public function test_get_actions_available(
         array $actionstouse,
         int $expectedcount,
@@ -152,8 +161,12 @@ final class utils_test extends \advanced_testcase {
         set_config('enabled', 1, 'aiplacement_editor');
 
         // Enable the actions and check the count.
+        $enabledactions = [];
         foreach ($actionstouse as $action) {
-            set_config($action, 1, 'aiplacement_editor');
+            $enabledactions["core_ai\\aiactions\\{$action}"] = 1;
+        }
+        if (!empty($enabledactions)) {
+            set_config('enabledactions', json_encode($enabledactions), 'aiplacement_editor');
         }
         $actions = utils::get_actions_available($this->context, true);
         $this->assertCount($expectedcount, $actions);

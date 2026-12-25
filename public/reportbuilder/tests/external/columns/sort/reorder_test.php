@@ -28,10 +28,10 @@ use core_user\reportbuilder\datasource\users;
  * Unit tests of external class for re-ordering report column sorting
  *
  * @package     core_reportbuilder
- * @covers      \core_reportbuilder\external\columns\sort\reorder
  * @copyright   2021 Paul Holden <paulh@moodle.com>
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_reportbuilder\external\columns\sort\reorder::class)]
 final class reorder_test extends \core_external\tests\externallib_testcase {
     /**
      * Text execute method
@@ -65,18 +65,17 @@ final class reorder_test extends \core_external\tests\externallib_testcase {
         $this->assertArrayHasKey('sorticon', $sortablecolumn);
 
         // Assert report column sort order.
-        $columns = column::get_records(['reportid' => $report->get('id')], 'sortorder');
-
-        $columnidentifiers = array_map(static function(column $column): string {
-            return $column->get('uniqueidentifier');
-        }, $columns);
+        $columnidentifiers = array_map(
+            fn(column $column): string => $column->get('uniqueidentifier'),
+            column::get_records(['reportid' => $report->get('id')], 'sortorder'),
+        );
 
         $this->assertEquals([
             'user:fullname',
             'user:city',
             'user:email',
             'user:country',
-        ], $columnidentifiers);
+        ], array_values($columnidentifiers));
     }
 
     /**

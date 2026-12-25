@@ -937,7 +937,7 @@ function groups_parse_name($format, $groupnumber) {
     if (strstr($format, '@') !== false) { // Convert $groupnumber to a character series
         $letter = 'A';
         for($i=0; $i<$groupnumber; $i++) {
-            $letter++;
+            $letter = str_increment($letter);
         }
         $str = str_replace('@', $letter, $format);
     } else {
@@ -965,7 +965,7 @@ function groups_assign_grouping($groupingid, $groupid, $timeadded = null, $inval
     $assign->groupingid = $groupingid;
     $assign->groupid    = $groupid;
     if ($timeadded != null) {
-        $assign->timeadded = (integer)$timeadded;
+        $assign->timeadded = (int)$timeadded;
     } else {
         $assign->timeadded = time();
     }

@@ -17,6 +17,7 @@
 namespace aiprovider_ollama;
 
 use core_ai\aiactions\base;
+use core_ai\aiactions\explain_text;
 use core_ai\provider;
 use GuzzleHttp\Psr7\Response;
 
@@ -29,10 +30,10 @@ require_once(__DIR__ . '/testcase_helper_trait.php');
  * @package    aiprovider_ollama
  * @copyright  2025 Huong Nguyen <huongnv13@gmail.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \aiprovider_ollama\provider
- * @covers     \aiprovider_ollama\process_explain_text
- * @covers     \aiprovider_ollama\abstract_processor
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\aiprovider_ollama\provider::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\aiprovider_ollama\process_explain_text::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\aiprovider_ollama\abstract_processor::class)]
 final class process_explain_text_test extends \advanced_testcase {
 
     use testcase_helper_trait;
@@ -151,12 +152,21 @@ final class process_explain_text_test extends \advanced_testcase {
         $responses = [
             500 => new Response(500, ['Content-Type' => 'application/json']),
             503 => new Response(503, ['Content-Type' => 'application/json']),
-            401 => new Response(401, ['Content-Type' => 'application/json'],
-                '{"error": {"message": "Invalid Authentication"}}'),
-            404 => new Response(404, ['Content-Type' => 'application/json'],
-                '{"error": {"message": "You must be a member of an organization to use the API"}}'),
-            429 => new Response(429, ['Content-Type' => 'application/json'],
-                '{"error": {"message": "Rate limit reached for requests"}}'),
+            401 => new Response(
+                401,
+                ['Content-Type' => 'application/json'],
+                json_encode(['error' => 'Invalid Authentication']),
+            ),
+            404 => new Response(
+                404,
+                ['Content-Type' => 'application/json'],
+                json_encode(['error' => 'You must be a member of an organization to use the API']),
+            ),
+            429 => new Response(
+                429,
+                ['Content-Type' => 'application/json'],
+                json_encode(['error' => 'Rate limit reached for requests']),
+            ),
         ];
 
         $processor = new process_explain_text($this->provider, $this->action);
@@ -246,7 +256,7 @@ final class process_explain_text_test extends \advanced_testcase {
 
         $this->assertInstanceOf(\core_ai\aiactions\responses\response_base::class, $result);
         $this->assertTrue($result->get_success());
-        $this->assertEquals('explain_text', $result->get_actionname());
+        $this->assertEquals(explain_text::class, $result->get_actionname());
         $this->assertEquals($response['success'], $result->get_success());
         $this->assertEquals($response['generatedcontent'], $result->get_response_data()['generatedcontent']);
     }
@@ -271,7 +281,7 @@ final class process_explain_text_test extends \advanced_testcase {
 
         $this->assertInstanceOf(\core_ai\aiactions\responses\response_base::class, $result);
         $this->assertFalse($result->get_success());
-        $this->assertEquals('explain_text', $result->get_actionname());
+        $this->assertEquals(explain_text::class, $result->get_actionname());
         $this->assertEquals($response['errorcode'], $result->get_errorcode());
         $this->assertEquals($response['errormessage'], $result->get_errormessage());
     }
@@ -299,7 +309,7 @@ final class process_explain_text_test extends \advanced_testcase {
 
         $this->assertInstanceOf(\core_ai\aiactions\responses\response_base::class, $result);
         $this->assertTrue($result->get_success());
-        $this->assertEquals('explain_text', $result->get_actionname());
+        $this->assertEquals(explain_text::class, $result->get_actionname());
     }
 
     /**
@@ -317,7 +327,7 @@ final class process_explain_text_test extends \advanced_testcase {
         $mock->append(new Response(
             401,
             ['Content-Type' => 'application/json'],
-            json_encode(['error' => ['message' => 'Invalid Authentication']]),
+            json_encode(['error' => 'Invalid Authentication']),
         ));
 
         $processor = new process_explain_text($this->provider, $this->action);
@@ -325,7 +335,7 @@ final class process_explain_text_test extends \advanced_testcase {
 
         $this->assertInstanceOf(\core_ai\aiactions\responses\response_base::class, $result);
         $this->assertFalse($result->get_success());
-        $this->assertEquals('explain_text', $result->get_actionname());
+        $this->assertEquals(explain_text::class, $result->get_actionname());
         $this->assertEquals(401, $result->get_errorcode());
         $this->assertEquals('Invalid Authentication', $result->get_errormessage());
     }

@@ -6,7 +6,8 @@ Feature: Site home activities section
 
   Background:
     Given the following config values are set as admin:
-      | numsections | 1 |
+      | enablemyhome | 1 |
+      | numsections  | 1 |
 
   Scenario: Activities should appear in frontpage
     Given the following "activities" exist:
@@ -54,17 +55,14 @@ Feature: Site home activities section
     And I am on site homepage
     And I turn editing mode on
     And I should see "Frontpage assignment" in the "region-main" "region"
-    Then I open "Frontpage assignment" actions menu
-    And I choose "Availability > Make available but don't show on course page" in the open action menu
-    And I should see "Available but not shown on course page" in the "Frontpage assignment" "core_courseformat > Activity visibility"
-    And I open "Frontpage assignment" actions menu
-    And I choose "Availability > Show on course page" in the open action menu
-    And I should not see "Available but not shown on course page" in the "Frontpage assignment" "activity"
-    And I should not see "Hidden from students" in the "Frontpage assignment" "activity"
-    And I open "Frontpage assignment" actions menu
-    And I choose "Availability > Hide on course page" in the open action menu
-    And I should not see "Available but not shown on course page" in the "Frontpage assignment" "activity"
-    And I should see "Hidden from students" in the "Frontpage assignment" "core_courseformat > Activity visibility"
+    Then I set the "Frontpage assignment" activity visibility to "Make available but don't show on course page"
+    And "Available but not shown on course page" "button" should exist in the "Frontpage assignment" "core_courseformat > Activity visibility"
+    And I set the "Frontpage assignment" activity visibility to "Show on course page"
+    And "Available but not shown on course page" "button" should not exist in the "Frontpage assignment" "core_courseformat > Activity visibility"
+    And "Hidden from students" "button" should not exist in the "Frontpage assignment" "core_courseformat > Activity visibility"
+    And I set the "Frontpage assignment" activity visibility to "Hide on course page"
+    And "Available but not shown on course page" "button" should not exist in the "Frontpage assignment" "core_courseformat > Activity visibility"
+    And "Hidden from students" "button" should exist in the "Frontpage assignment" "core_courseformat > Activity visibility"
 
   @javascript
   Scenario: Admin can delete an activity in the frontpage

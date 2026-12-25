@@ -21,7 +21,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-
 defined('MOODLE_INTERNAL') || die();
 global $CFG;
 require_once($CFG->libdir . '/questionlib.php');
@@ -35,8 +34,10 @@ require_once($CFG->dirroot . '/question/editlib.php');
  *
  * @copyright  2014 Nikita Nikitsky, Volgograd State Technical University
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \qformat_xml
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\qformat_xml::class)]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\qformat_default::class, 'importprocess')]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\qformat_default::class, 'importprocess')]
 final class qformat_xml_import_export_test extends advanced_testcase {
     /** @var stdClass mod_qbank instance */
     private stdClass $qbank;
@@ -85,7 +86,7 @@ final class qformat_xml_import_export_test extends advanced_testcase {
      */
     protected function normalise_xml($xml) {
         // Normalise line endings.
-        $xml = phpunit_util::normalise_line_endings($xml);
+        $xml = \core\test\phpunit\phpunit_util::normalise_line_endings($xml);
         $xml = preg_replace("~\n$~", "", $xml); // Strip final newline in file.
 
         // Replace all numbers in question id comments with 0.
@@ -168,7 +169,6 @@ final class qformat_xml_import_export_test extends advanced_testcase {
      * Check importing categories that were in a now deprecated context.
      *
      * @return void
-     * @covers \qformat_default::importprocess()
      */
     public function test_deprecated_category_import(): void {
         $this->resetAfterTest();
@@ -259,8 +259,6 @@ final class qformat_xml_import_export_test extends advanced_testcase {
 
     /**
      * Check exception when importing questions with invalid grades.
-     *
-     * @covers \qformat_default::importprocess
      */
     public function test_import_invalid_grades(): void {
         global $OUTPUT;

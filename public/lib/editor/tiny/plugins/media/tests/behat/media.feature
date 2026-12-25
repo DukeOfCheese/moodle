@@ -44,6 +44,9 @@ Feature: Use the TinyMCE editor to upload a media file
     And <customsizestep>
     And <customsizeaction>
     And I click on "Subtitles and captions" "link" in the "Media details" "dialogue"
+    # Each track kind has its own help button, named after it.
+    And "Help with Subtitles" "help_icon" in the "Media details" "dialogue" should be visible
+    And "Help with Captions" "help_icon" should exist in the "Media details" "dialogue"
     And I click on "Browse repositories..." "button" in the "Media details" "dialogue"
     And I upload "/lib/editor/tiny/tests/behat/fixtures/<subtitlefile>" to the file picker for TinyMCE
     And I set the field "Language" in the "Media details" "dialogue" to "<subtitlelang>"
@@ -107,6 +110,13 @@ Feature: Use the TinyMCE editor to upload a media file
     And I switch to the "Description" TinyMCE editor iframe
     And "//*[contains(@data-id, 'id_description_editor')]//video[contains(@poster, 'moodle-logo.png')]" "xpath_element" should exist
 
+  Scenario: Media URL without a protocol keeps the Add button disabled
+    Then the ".tiny_media_add_url" "css_element" should be disabled
+    And I set the field "Or add via URL" to "www.youtube.com/watch?v=JeimE8Wz6e4"
+    And the ".tiny_media_add_url" "css_element" should be disabled
+    And I set the field "Or add via URL" to "https://www.youtube.com/watch?v=JeimE8Wz6e4"
+    And the ".tiny_media_add_url" "css_element" should be enabled
+
   Scenario: Embed external video link - External video service
     Given the "mediaplugin" filter is "on"
     And I enable "youtube" "media" plugin
@@ -134,3 +144,12 @@ Feature: Use the TinyMCE editor to upload a media file
     And I click on "Cancel" "button" in the "Media details" "dialogue"
     And I press "Update profile"
     And "//span[contains(@class, 'mediaplugin_youtube')]//iframe[@title='Hey, that is pretty good!']" "xpath_element" should exist
+
+  Scenario: Media filename label displays the media source as plain text
+    Given I press the escape key
+    And I set the field "Description" to "<p><video controls><source src='#wwwroot#/%3Cb%20class=tinyprobe%3Eprobe.mp4' type='video/mp4'></video></p>"
+    When I select the "video" element in position "0" of the "Description" TinyMCE editor
+    And I click on the "Multimedia" button for the "Description" TinyMCE editor
+    Then "Media details" "dialogue" should exist
+    And I should see "<b class=tinyprobe>probe" in the ".tiny_media_filename" "css_element"
+    And ".tiny_media_filename .tinyprobe" "css_element" should not exist

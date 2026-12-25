@@ -26,6 +26,7 @@ namespace core;
  * @copyright  2016 Jake Dallimore <jrhdallimore@gmail.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversMethod(\core\files\curl_security_helper::class, 'get_resolve_info')]
 final class curl_security_helper_test extends \advanced_testcase {
     /**
      * Test for \core\files\curl_security_helper::url_is_blocked().
@@ -35,8 +36,8 @@ final class curl_security_helper_test extends \advanced_testcase {
      * @param string $blockedhosts the list of blocked hosts.
      * @param string $allowedports the list of allowed ports.
      * @param bool $expected the expected result.
-     * @dataProvider curl_security_url_data_provider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('curl_security_url_data_provider')]
     public function test_curl_security_helper_url_is_blocked($dns, $url, $blockedhosts, $allowedports, $expected): void {
         $this->resetAfterTest(true);
         $helper = $this->getMockBuilder('\core\files\curl_security_helper')
@@ -44,12 +45,10 @@ final class curl_security_helper_test extends \advanced_testcase {
             ->getMock();
 
         // Override the get host list method to return hard coded values based on a mapping provided by $dns.
-        $helper->method('get_host_list_by_name')->will(
-            $this->returnCallback(
-                function($host) use ($dns) {
-                    return isset($dns[$host]) ? $dns[$host] : [];
-                }
-            )
+        $helper->method('get_host_list_by_name')->willReturnCallback(
+            function($host) use ($dns) {
+                return isset($dns[$host]) ? $dns[$host] : [];
+            }
         );
 
         set_config('curlsecurityblockedhosts', $blockedhosts);
@@ -165,8 +164,8 @@ final class curl_security_helper_test extends \advanced_testcase {
      * @param string $blockedhosts the list of blocked hosts.
      * @param string $allowedports the list of allowed ports.
      * @param bool $expected the expected result.
-     * @dataProvider curl_security_settings_data_provider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('curl_security_settings_data_provider')]
     public function test_curl_security_helper_is_enabled($blockedhosts, $allowedports, $expected): void {
         $this->resetAfterTest(true);
         $helper = new \core\files\curl_security_helper();
@@ -197,14 +196,21 @@ final class curl_security_helper_test extends \advanced_testcase {
      * @param string $host the host to validate.
      * @param string $blockedhosts the list of blocked hosts.
      * @param bool $expected the expected result.
-     * @dataProvider curl_security_host_data_provider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('curl_security_host_data_provider')]
     public function test_curl_security_helper_host_is_blocked($host, $blockedhosts, $expected): void {
         $this->resetAfterTest(true);
         $helper = new \core\files\curl_security_helper();
         set_config('curlsecurityblockedhosts', $blockedhosts);
-        $this->assertEquals($expected, \phpunit_util::call_internal_method($helper, 'host_is_blocked', [$host],
-                                                                          '\core\files\curl_security_helper'));
+        $this->assertEquals(
+            $expected,
+            \core\test\phpunit\phpunit_util::call_internal_method(
+                $helper,
+                'host_is_blocked',
+                [$host],
+                \core\files\curl_security_helper::class,
+            ),
+        );
     }
 
     /**
@@ -221,7 +227,8 @@ final class curl_security_helper_test extends \advanced_testcase {
             ["", "127.0.0.0/24", false],
 
             // IPv6 hosts.
-            // Note: ["::", "::", true], - should match but 'address_in_subnet()' has trouble with fully collapsed IPv6 addresses.
+            ["::", "::", true],
+            ["fe80::", "fe80::", true],
             ["::1", "::1", true],
             ["::1", "::0-cccc", true],
             ["::1", "::0/64", true],
@@ -251,14 +258,21 @@ final class curl_security_helper_test extends \advanced_testcase {
      * @param int|string $port the port to validate.
      * @param string $allowedports the list of allowed ports.
      * @param bool $expected the expected result.
-     * @dataProvider curl_security_port_data_provider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('curl_security_port_data_provider')]
     public function test_curl_security_helper_port_is_blocked($port, $allowedports, $expected): void {
         $this->resetAfterTest(true);
         $helper = new \core\files\curl_security_helper();
         set_config('curlsecurityallowedport', $allowedports);
-        $this->assertEquals($expected, \phpunit_util::call_internal_method($helper, 'port_is_blocked', [$port],
-                                                                          '\core\files\curl_security_helper'));
+        $this->assertEquals(
+            $expected,
+            \core\test\phpunit\phpunit_util::call_internal_method(
+                $helper,
+                'port_is_blocked',
+                [$port],
+                \core\files\curl_security_helper::class,
+            ),
+        );
     }
 
     /**
@@ -292,5 +306,32 @@ final class curl_security_helper_test extends \advanced_testcase {
     public function test_curl_security_helper_get_blocked_url_string(): void {
         $helper = new \core\files\curl_security_helper();
         $this->assertEquals(get_string('curlsecurityurlblocked', 'admin'), $helper->get_blocked_url_string());
+    }
+
+    /**
+     * Test for \core\files\curl_security_helper::get_resolve_info().
+     */
+    public function test_curl_security_helper_get_resolve_info(): void {
+        $helper = new \core\files\curl_security_helper();
+
+        // Throw an exception if url_is_blocked() has not been called yet.
+        $this->expectException(\coding_exception::class);
+        $this->expectExceptionMessage(
+            'In the curl_security_helper class, url_is_blocked() must be called before get_resolve_info() is called.'
+        );
+        $helper->get_resolve_info();
+    }
+
+    /**
+     * Test that get_resolve_info() returns an empty array (no DNS pinning) when cURL security is not configured.
+     */
+    public function test_curl_security_helper_get_resolve_info_security_disabled(): void {
+        $helper = new \core\files\curl_security_helper();
+
+        // With security not configured, url_is_blocked() returns false immediately without resolving IPs.
+        $helper->url_is_blocked('http://example.com');
+
+        // No exception — security was checked, just nothing to pin.
+        $this->assertSame([], $helper->get_resolve_info());
     }
 }

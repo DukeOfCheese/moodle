@@ -204,6 +204,13 @@ class edit_override_form extends moodleform {
                 get_string('quizopen', 'quiz'), mod_quiz_mod_form::$datefieldoptions);
         $mform->setDefault('timeopen', $this->quiz->timeopen);
 
+        $mform->addElement(
+            'date_time_selector',
+            'duedate',
+            get_string('duedate', 'quiz'),
+            mod_quiz_mod_form::$datefieldoptions
+        );
+
         $mform->addElement('date_time_selector', 'timeclose',
                 get_string('quizclose', 'quiz'), mod_quiz_mod_form::$datefieldoptions);
         $mform->setDefault('timeclose', $this->quiz->timeclose);
@@ -223,6 +230,16 @@ class edit_override_form extends moodleform {
                 get_string('attemptsallowed', 'quiz'), $attemptoptions);
         $mform->addHelpButton('attempts', 'attempts', 'quiz');
         $mform->setDefault('attempts', $this->quiz->attempts);
+
+        // Reason for override.
+        $editoroptions = [
+            'maxfiles' => 0,
+            'noclean' => false,
+            'context' => $this->context,
+        ];
+        $mform->addElement('editor', 'reason_editor', get_string('overridereason', 'quiz'), null, $editoroptions);
+        $mform->setType('reason_editor', PARAM_RAW);
+        $mform->addHelpButton('reason_editor', 'overridereason', 'quiz');
 
         // Submit buttons.
         $mform->addElement('submit', 'resetbutton',

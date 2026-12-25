@@ -17,6 +17,7 @@
 namespace mod_forum;
 
 use core_external\external_api;
+use core_user;
 use mod_forum_external;
 
 /**
@@ -27,6 +28,9 @@ use mod_forum_external;
  * @copyright  2012 Mark Nelson <markn@moodle.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\mod_forum\event\discussion_lock_updated::class)]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\mod_forum_external::class, 'set_lock_state')]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\mod_forum_external::class, 'set_subscription_state')]
 final class externallib_test extends \core_external\tests\externallib_testcase {
     /**
      * Tests set up
@@ -38,6 +42,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         // We must clear the subscription caches. This has to be done both before each test, and after in case of other
         // tests using these functions.
         \mod_forum\subscriptions::reset_forum_cache();
+        \mod_forum\subscriptions::reset_discussion_cache();
 
         require_once($CFG->dirroot . '/mod/forum/externallib.php');
     }
@@ -46,6 +51,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         // We must clear the subscription caches. This has to be done both before each test, and after in case of other
         // tests using these functions.
         \mod_forum\subscriptions::reset_forum_cache();
+        \mod_forum\subscriptions::reset_discussion_cache();
         parent::tearDown();
     }
 
@@ -172,51 +178,83 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         }
         $enrol->enrol_user($instance2, $user->id);
 
+        // Reset static cache.
+        $forum1cm = get_coursemodule_from_id('forum', $forum1->cmid, 0, false, MUST_EXIST);
+        $forum1section = $DB->get_record('course_sections', ['id' => $forum1cm->section], 'section', MUST_EXIST);
+        forum_tp_count_forum_unread_posts($forum1cm, $course1, true);
+        $forum2cm = get_coursemodule_from_id('forum', $forum2->cmid, 0, false, MUST_EXIST);
+        $forum2section = $DB->get_record('course_sections', ['id' => $forum2cm->section], 'section', MUST_EXIST);
+        forum_tp_count_forum_unread_posts($forum2cm, $course2, true);
+
         // Assign capabilities to view forums for forum 2.
-        $cm2 = get_coursemodule_from_id('forum', $forum2->cmid, 0, false, MUST_EXIST);
-        $context2 = \context_module::instance($cm2->id);
+        $context2 = \context_module::instance($forum2cm->id);
         $newrole = create_role('Role 2', 'role2', 'Role 2 description');
         $roleid2 = $this->assignUserCapability('mod/forum:viewdiscussion', $context2->id, $newrole);
-
-        // Create what we expect to be returned when querying the two courses.
-        unset($forum1->displaywordcount);
-        unset($forum2->displaywordcount);
-
-        $expectedforums = array();
-        $expectedforums[$forum1->id] = (array) $forum1;
-        $expectedforums[$forum2->id] = (array) $forum2;
-
-        // Reset static cache.
-        $forum1cm = get_coursemodule_from_id('forum', $forum1->cmid);
-        forum_tp_count_forum_unread_posts($forum1cm, $course1, true);
-        $forum2cm = get_coursemodule_from_id('forum', $forum2->cmid);
-        forum_tp_count_forum_unread_posts($forum2cm, $course2, true);
 
         // Call the external function passing course ids.
         $forums = mod_forum_external::get_forums_by_courses(array($course1->id, $course2->id));
         $forums = external_api::clean_returnvalue(mod_forum_external::get_forums_by_courses_returns(), $forums);
         $this->assertCount(2, $forums);
+
+        // Index results by id for easier checks.
+        $forumsbyid = [];
         foreach ($forums as $forum) {
-            $this->assertEquals($expectedforums[$forum['id']], $forum);
+            $forumsbyid[$forum['id']] = $forum;
         }
 
-        // Call the external function without passing course id.
-        $forums = mod_forum_external::get_forums_by_courses();
-        $forums = external_api::clean_returnvalue(mod_forum_external::get_forums_by_courses_returns(), $forums);
-        $this->assertCount(2, $forums);
-        foreach ($forums as $forum) {
-            $this->assertEquals($expectedforums[$forum['id']], $forum);
-        }
+        $this->assertArrayHasKey($forum1->id, $forumsbyid);
+        $this->assertArrayHasKey($forum2->id, $forumsbyid);
 
-        // Unenrol user from second course and alter expected forums.
+        $returnedforum1 = $forumsbyid[$forum1->id];
+        $this->assertEquals($forum1->id, $returnedforum1['id']);
+        $this->assertEquals($course1->id, $returnedforum1['course']);
+        $this->assertEquals($forum1->name, $returnedforum1['name']);
+        $this->assertEquals($forum1->intro, $returnedforum1['intro']);
+        $this->assertEquals($forum1->introformat, $returnedforum1['introformat']);
+        $this->assertEquals($forum1->trackingtype, $returnedforum1['trackingtype']);
+        $this->assertEquals($forum1->numdiscussions, $returnedforum1['numdiscussions']);
+        $this->assertEquals($forum1->cancreatediscussions, $returnedforum1['cancreatediscussions']);
+        $this->assertEquals($forum1->istracked, $returnedforum1['istracked']);
+        $this->assertEquals($forum1->unreadpostscount, $returnedforum1['unreadpostscount']);
+        $this->assertEquals($forum1->lang, $returnedforum1['lang']);
+        $this->assertEquals($forum1->introfiles, $returnedforum1['introfiles']);
+        $this->assertEquals($forum1cm->id, $returnedforum1['coursemodule']);
+        $this->assertArrayNotHasKey('section', $returnedforum1);
+        $this->assertArrayNotHasKey('visible', $returnedforum1);
+        $this->assertArrayNotHasKey('groupmode', $returnedforum1);
+        $this->assertArrayNotHasKey('groupingid', $returnedforum1);
+        $this->assertArrayNotHasKey('enableaitools', $returnedforum1);
+        $this->assertArrayNotHasKey('enabledaiactions', $returnedforum1);
+
+        $returnedforum2 = $forumsbyid[$forum2->id];
+        $this->assertEquals($forum2->id, $returnedforum2['id']);
+        $this->assertEquals($course2->id, $returnedforum2['course']);
+        $this->assertEquals($forum2->name, $returnedforum2['name']);
+        $this->assertEquals($forum2->intro, $returnedforum2['intro']);
+        $this->assertEquals($forum2->introformat, $returnedforum2['introformat']);
+        $this->assertEquals($forum2->trackingtype, $returnedforum2['trackingtype']);
+        $this->assertEquals($forum2->numdiscussions, $returnedforum2['numdiscussions']);
+        $this->assertEquals($forum2->cancreatediscussions, $returnedforum2['cancreatediscussions']);
+        $this->assertEquals($forum2->istracked, $returnedforum2['istracked']);
+        $this->assertEquals($forum2->lang, $returnedforum2['lang']);
+        $this->assertEquals($forum2->introfiles, $returnedforum2['introfiles']);
+        $this->assertEquals($forum2cm->id, $returnedforum2['coursemodule']);
+        $this->assertArrayNotHasKey('section', $returnedforum2);
+        $this->assertArrayNotHasKey('visible', $returnedforum2);
+        $this->assertArrayNotHasKey('groupmode', $returnedforum2);
+        $this->assertArrayNotHasKey('groupingid', $returnedforum2);
+        $this->assertArrayNotHasKey('enableaitools', $returnedforum2);
+        $this->assertArrayNotHasKey('enabledaiactions', $returnedforum2);
+
+        // Unenrol user from second course and verify only the first forum is returned.
         $enrol->unenrol_user($instance2, $user->id);
-        unset($expectedforums[$forum2->id]);
 
         // Call the external function without passing course id.
         $forums = mod_forum_external::get_forums_by_courses();
         $forums = external_api::clean_returnvalue(mod_forum_external::get_forums_by_courses_returns(), $forums);
         $this->assertCount(1, $forums);
-        $this->assertEquals($expectedforums[$forum1->id], $forums[0]);
+
+        $this->assertEquals($forum1->id, $forums[0]['id']);
         $this->assertTrue($forums[0]['cancreatediscussions']);
 
         // Change the type of the forum, the user shouldn't be able to add discussions.
@@ -355,6 +393,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $exporteduser2 = [
             'id' => (int) $user2->id,
             'fullname' => fullname($user2),
+            'initials' => \core_user::get_initials($user2),
             'isdeleted' => false,
             'groups' => [],
             'urls' => [
@@ -362,13 +401,13 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
                 'profileimage' => $urlfactory->get_author_profile_image_url($user2entity),
             ]
         ];
-        $user2->fullname = $exporteduser2['fullname'];
 
         $user3 = self::getDataGenerator()->create_user(['fullname' => "Mr Pants 1"]);
         $user3entity = $entityfactory->get_author_from_stdClass($user3);
         $exporteduser3 = [
             'id' => (int) $user3->id,
             'fullname' => fullname($user3),
+            'initials' => \core_user::get_initials($user3),
             'groups' => [],
             'isdeleted' => false,
             'urls' => [
@@ -376,7 +415,6 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
                 'profileimage' => $urlfactory->get_author_profile_image_url($user3entity),
             ]
         ];
-        $user3->fullname = $exporteduser3['fullname'];
         $forumgenerator = self::getDataGenerator()->get_plugin_generator('mod_forum');
 
         // Set the first created user to the test user.
@@ -453,6 +491,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $exporteduser3 = [
             'id' => (int) $user3->id,
             'fullname' => get_string('deleteduser', 'mod_forum'),
+            'initials' => '',
             'groups' => [],
             'isdeleted' => true,
             'urls' => [
@@ -535,6 +574,10 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
                 'markasunread' => null,
                 'discuss' => $urlfactory->get_discussion_view_url_from_discussion_id($discussion1reply2->discussion),
             ],
+            'label' => get_string(
+                'postbyuser', 'mod_forum',
+                ['post' => $discussion1reply2->subject, 'user' => $exporteduser3['fullname']]
+            ),
         );
 
 
@@ -596,6 +639,10 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
                 'markasunread' => null,
                 'discuss' => $urlfactory->get_discussion_view_url_from_discussion_id($discussion1reply1->discussion),
             ],
+            'label' => get_string(
+                'postbyuser', 'mod_forum',
+                ['post' => $discussion1reply1->subject, 'user' => $exporteduser2['fullname']]
+            ),
         );
 
         // Test a discussion with two additional posts (total 3 posts).
@@ -978,7 +1025,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
             'message' => $post1->message,
             'messageformat' => (int) $post1->messageformat,
             'messagetrust' => (int) $post1->messagetrust,
-            'attachment' => $post1->attachment,
+            'attachment' => !empty($post1->attachment) ? $post1->attachment : false,
             'totalscore' => (int) $post1->totalscore,
             'mailnow' => (int) $post1->mailnow,
             'userfullname' => fullname($user1),
@@ -994,7 +1041,6 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
             'starred' => false,
             'canfavourite' => true
         );
-
         // Call the external function passing forum id.
         $discussions = mod_forum_external::get_forum_discussions($forum1->id);
         $discussions = external_api::clean_returnvalue(mod_forum_external::get_forum_discussions_returns(), $discussions);
@@ -1007,10 +1053,12 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $userpicture = new \user_picture($user1);
         $userpicture->size = 2; // Size f2.
         $expectedreturn['discussions'][0]['userpictureurl'] = $userpicture->get_url($PAGE)->out(false);
+        $expectedreturn['discussions'][0]['userinitials'] = core_user::get_initials($user1);
 
         $userpicture = new \user_picture($user4);
         $userpicture->size = 2; // Size f2.
         $expectedreturn['discussions'][0]['usermodifiedpictureurl'] = $userpicture->get_url($PAGE)->out(false);
+        $expectedreturn['discussions'][0]['usermodifiedinitials'] = core_user::get_initials($user4);
 
         $this->assertEquals($expectedreturn, $discussions);
 
@@ -1698,10 +1746,8 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
     }
 
-    /*
+    /**
      * Test set_lock_state.
-     *
-     * @covers \mod_forum\event\discussion_lock_updated
      */
     public function test_set_lock_state(): void {
         global $DB;
@@ -1771,6 +1817,75 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $this->assertEventContextNotUsed($event);
         $this->assertNotEmpty($event->get_name());
         $this->assertStringContainsString(' unlocked the discussion:', $event->get_description());
+    }
+
+    /**
+     * set_lock_state must reject a discussion that does not belong to the supplied forum.
+     */
+    public function test_set_lock_state_discussion_not_in_forum(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+
+        // Two forums; the discussion belongs to the second one.
+        $course = self::getDataGenerator()->create_course();
+        $forum = self::getDataGenerator()->create_module('forum', ['course' => $course->id]);
+        $otherforum = self::getDataGenerator()->create_module('forum', ['course' => $course->id]);
+
+        $generator = self::getDataGenerator()->get_plugin_generator('mod_forum');
+        $discussion = $generator->create_discussion([
+            'course' => $course->id,
+            'forum' => $otherforum->id,
+            'userid' => get_admin()->id,
+        ]);
+
+        self::setAdminUser();
+
+        // The discussion id does not match the supplied forum id.
+        try {
+            mod_forum_external::set_lock_state($forum->id, $discussion->id, 0);
+            $this->fail('Exception expected due to discussion not belonging to the forum.');
+        } catch (\moodle_exception $e) {
+            $this->assertEquals('invaliddiscussionid', $e->errorcode);
+        }
+
+        // The discussion must not have been locked.
+        $this->assertEquals(0, $DB->get_field('forum_discussions', 'timelocked', ['id' => $discussion->id]));
+    }
+
+    /**
+     * set_subscription_state must reject a discussion that does not belong to the supplied forum.
+     */
+    public function test_set_subscription_state_discussion_not_in_forum(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+
+        // Two forums; the discussion belongs to the second one.
+        $course = self::getDataGenerator()->create_course();
+        $forum = self::getDataGenerator()->create_module('forum', ['course' => $course->id]);
+        $otherforum = self::getDataGenerator()->create_module('forum', ['course' => $course->id]);
+
+        $generator = self::getDataGenerator()->get_plugin_generator('mod_forum');
+        $discussion = $generator->create_discussion([
+            'course' => $course->id,
+            'forum' => $otherforum->id,
+            'userid' => get_admin()->id,
+        ]);
+
+        self::setAdminUser();
+
+        // The discussion id does not match the supplied forum id.
+        try {
+            mod_forum_external::set_subscription_state($forum->id, $discussion->id, true);
+            $this->fail('Exception expected due to discussion not belonging to the forum.');
+        } catch (\moodle_exception $e) {
+            $this->assertEquals('invaliddiscussionid', $e->errorcode);
+        }
+
+        // The user must not have been subscribed to the discussion.
+        $this->assertFalse($DB->record_exists('forum_discussion_subs', [
+            'userid' => get_admin()->id,
+            'discussion' => $discussion->id,
+        ]));
     }
 
     /*
@@ -2335,6 +2450,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $exporteduser1 = [
             'id' => (int) $user1->id,
             'fullname' => fullname($user1),
+            'initials' => \core_user::get_initials($user1),
             'groups' => [],
             'urls' => [
                 'profile' => $urlfactory->get_author_profile_url($user1entity, $course1->id)->out(false),
@@ -2348,6 +2464,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $exporteduser2 = [
             'id' => (int) $user2->id,
             'fullname' => fullname($user2),
+            'initials' => \core_user::get_initials($user2),
             'groups' => [],
             'urls' => [
                 'profile' => $urlfactory->get_author_profile_url($user2entity, $course1->id)->out(false),
@@ -2524,6 +2641,10 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
                             'discuss' => $urlfactory->get_discussion_view_url_from_discussion_id(
                                 $discussion1reply1->discussion)->out(false),
                         ],
+                        'label' => get_string(
+                            'postbyuser', 'mod_forum',
+                            ['post' => $discussion1reply1->subject, 'user' => $exporteduser2['fullname']]
+                        ),
                     ]
                 ],
                 'parentposts' => [
@@ -2587,6 +2708,10 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
                             'discuss' => $urlfactory->get_discussion_view_url_from_discussion_id(
                                 $discussion1firstpostobject->discussion)->out(false),
                         ],
+                        'label' => get_string(
+                            'postbyuser', 'mod_forum',
+                            ['post' => $discussion1firstpostobject->subject, 'user' => $exporteduser1['fullname']]
+                        ),
                     ]
                 ],
             ],
@@ -2667,6 +2792,10 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
                             'discuss' => $urlfactory->get_discussion_view_url_from_discussion_id(
                                 $discussion2reply1->discussion)->out(false),
                         ],
+                        'label' => get_string(
+                            'postbyuser', 'mod_forum',
+                            ['post' => $discussion2reply1->subject, 'user' => $exporteduser2['fullname']]
+                        ),
                     ]
                 ],
                 'parentposts' => [
@@ -2730,7 +2859,11 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
                             'discuss' => $urlfactory->get_discussion_view_url_from_discussion_id(
                                 $discussion2firstpostobject->discussion)->out(false),
 
-                        ]
+                        ],
+                        'label' => get_string(
+                            'postbyuser', 'mod_forum',
+                            ['post' => $discussion2firstpostobject->subject, 'user' => $exporteduser1['fullname']]
+                        ),
                     ],
                 ]
             ],
@@ -3223,5 +3356,55 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
             'message' => 'Update discussion message',
             'messageformat' => FORMAT_MOODLE,
         ], $updatedpost);
+    }
+
+    /**
+     * Test marking individual posts as read.
+     */
+    public function test_mark_posts_read(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+
+        // Setup test data.
+        $course = $this->getDataGenerator()->create_course();
+        $forum = $this->getDataGenerator()->create_module('forum', ['course' => $course->id]);
+        $user = $this->getDataGenerator()->create_user(['trackforums' => 1]);
+        $role = $DB->get_record('role', ['shortname' => 'student'], '*', MUST_EXIST);
+        self::getDataGenerator()->enrol_user($user->id, $course->id, $role->id);
+
+        // Add a discussion.
+        $record = new \stdClass();
+        $record->course = $course->id;
+        $record->userid = $user->id;
+        $record->forum = $forum->id;
+        $discussion = $this->getDataGenerator()->get_plugin_generator('mod_forum')->create_discussion($record);
+        $parentpost = $DB->get_record('forum_posts', ['discussion' => $discussion->id]);
+
+        // Generate some posts.
+        $record = new \stdClass();
+        $record->course = $course->id;
+        $record->userid = $user->id;
+        $record->forum = $forum->id;
+        $record->discussion = $discussion->id;
+        $record->parent = $parentpost->id;
+        $post1 = $this->getDataGenerator()->get_plugin_generator('mod_forum')->create_post($record);
+        $post2 = $this->getDataGenerator()->get_plugin_generator('mod_forum')->create_post($record);
+        $post3 = $this->getDataGenerator()->get_plugin_generator('mod_forum')->create_post($record);
+
+        // Track the forum.
+        $this->setUser($user);
+        forum_tp_start_tracking($forum->id, $user->id);
+
+        // There should be 4 unread posts (1 parent + 3 child posts).
+        $unreadposts = forum_tp_get_course_unread_posts($user->id, $course->id);
+        $this->assertEquals(4, $unreadposts[$forum->id]->unread);
+
+        // Marks some posts as read for this user.
+        $result = mod_forum_external::mark_posts_read([$post1->id, $post2->id], $discussion->id);
+        $this->assertTrue($result);
+
+        // There should be 2 unread posts left (1 parent + 1 child post).
+        $unreadposts = forum_tp_get_course_unread_posts($user->id, $course->id);
+        $this->assertEquals(2, $unreadposts[$forum->id]->unread);
     }
 }

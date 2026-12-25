@@ -10,8 +10,12 @@ select {
 }
 
 .path-mod {
-    .activity-header:not(:empty) {
-        background-color: $gray-100;
+    .activity-header {
+        max-width: $course-content-maxwidth;
+        margin: 0 auto !important; /* stylelint-disable-line declaration-no-important */
+    }
+    .activity-details:not(:empty) {
+        background-color: var(--#{$prefix}gray-100);
         margin-bottom: map-get($spacers, 3);
         padding-left: map-get($spacers, 3);
         padding-right: map-get($spacers, 3);
@@ -22,22 +26,43 @@ select {
             border-bottom: 0;
         }
     }
-    .activity-information {
-
-        .activity-dates {
-            padding-top: map-get($spacers, 3);
-            padding-bottom: map-get($spacers, 3);
-            border-bottom: $border-width solid $border-color;
+    .activity-dates {
+        padding-block: var(--mds-spacing-md, 1rem);
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--mds-spacing-xs, 0.5rem);
+        width: 100%;
+        align-items: center;
+        > [data-react-component] {
+            display: contents;
         }
+        .mds-badge {
+            display: inline-flex;
+            padding: var(--mds-spacing-xxs, 0.25rem) var(--mds-spacing-xs, 0.5rem);
+            border-radius: var(--mds-border-radius-sm);
+            // Follow the card background, including on hover, instead of the fixed subtle badge colour.
+            background-color: transparent;
+            gap: var(--mds-spacing-xxs, 0.25rem);
+            font-size: var(--mds-font-size-paragraph-small);
+            font-weight: var(--mds-font-weight-medium);
+            line-height: var(--mds-line-height-paragraph-xs);
+            flex-wrap: wrap;
+            white-space: normal;
+            max-width: 100%;
+        }
+    }
+    .activity-details {
         .completion-info {
-            padding-top: map-get($spacers, 3);
-            padding-bottom: map-get($spacers, 3);
-            border-bottom: $border-width solid $border-color;
+            padding-top: map-get($spacers, 2);
+            padding-bottom: map-get($spacers, 2);
         }
     }
     .activity-description {
         padding-top: map-get($spacers, 3);
         padding-bottom: map-get($spacers, 3);
+        &.has-automatic-completion {
+            border-bottom: $border-width solid $border-color;
+        }
         & > .box.py-3 {
             padding-top: 0 !important; /* stylelint-disable-line declaration-no-important */
             padding-bottom: 0 !important; /* stylelint-disable-line declaration-no-important */
@@ -46,13 +71,40 @@ select {
             display: none;
         }
     }
+    .automatic-completion-title {
+        padding-top: map-get($spacers, 2);
+        padding-bottom: map-get($spacers, 2);
+    }
+    .automatic-completion-conditions ul {
+        list-style: none;
+        padding-left: 0;
+    }
+    .automatic-completion-conditions li {
+        position: relative;
+        padding-left: map-get($spacers, 5);
+    }
+    .automatic-completion-conditions li::before {
+        content: "•";
+        position: absolute;
+        left: map-get($spacers, 2);
+        /* Scaling the dot down while keeping it centered */
+        font-size: 0.8rem;
+        top: 50%;
+        transform: translateY(-50%);
+    }
     .automatic-completion-conditions .badge {
         font-size: 80%;
         padding: map-get($spacers, 2);
         margin-top: map-get($spacers, 1);
         mix-blend-mode: multiply;
+
+        // Multiplying with a dark surface takes everything to black, so blend the other way once the page is dark.
+        @include dark-mode {
+            mix-blend-mode: screen;
+        }
+
         &.badge-light {
-            background-color: $gray-200 !important; /* stylelint-disable-line declaration-no-important */
+            background-color: var(--#{$prefix}gray-200) !important; /* stylelint-disable-line declaration-no-important */
         }
 
         .icon {
@@ -65,9 +117,43 @@ select {
             margin-top: 0;
         }
     }
+    .automatic-completion-conditions {
+        li {
+            &:has(.automatic-completion-is-complete),
+            &:has(.automatic-completion-is-failed) {
+                &::before {
+                    content: "";
+                }
+            }
+        }
+
+        li {
+            &:has(.automatic-completion-is-complete) {
+                color: $success;
+                padding-left: map-get($spacers, 1);
+                .icon {
+                    font-size: 0.8rem;
+                }
+            }
+        }
+
+        li {
+            &:has(.automatic-completion-is-failed) {
+                color: $danger;
+                padding-left: map-get($spacers, 1);
+            }
+        }
+    }
     .activity-description .no-overflow p:last-child {
         padding-bottom: 0;
         margin-bottom: 0;
+    }
+    .completion-status {
+        font-weight: $font-weight-medium;
+        white-space: nowrap;
+        i {
+            margin-right: map-get($spacers, 1);
+        }
     }
 }
 
@@ -82,6 +168,12 @@ select {
 .path-mod-choice {
     .choices .option label {
         vertical-align: top;
+    }
+}
+
+.path-mod-choice {
+    .responseaction select.singleselect {
+        display: inline-block;
     }
 }
 
@@ -156,6 +248,45 @@ select {
         .topic {
             // Do not use the default bold style for the table headings.
             font-weight: inherit;
+        }
+    }
+
+    .forumpost {
+        .authorsubheading a {
+            text-decoration: underline;
+        }
+    }
+
+    // Indent nested discussions.
+    .indent {
+        margin-left: 5rem;
+
+        @include media-breakpoint-down(md) {
+            margin-left: 3.5rem;
+        }
+
+        @include media-breakpoint-down(sm) {
+            margin-left: 2rem;
+        }
+    }
+
+    // Highlight the selected post by adding a blue border to the left of the post.
+    :target > .forumpost::before {
+        content: "";
+        position: absolute;
+        top: calc(#{$border-radius-xl}/2);
+        bottom: calc(#{$border-radius-xl}/2);
+        left: 0;
+        width: 3px;
+        background: $primary;
+    }
+
+    // Specific styles for the discussion navigation buttons.
+    .forum-navigation-button {
+        height: calc(#{$icon-height} + 1.25rem);
+        width: calc(#{$icon-height} + 1.25rem);
+        &.disabled .icon {
+            color: $border-color;
         }
     }
 }
@@ -335,6 +466,11 @@ $author-image-margin-sm: 8px;
     .text-muted,
     .dimmed_text {
         color: $modules-forum-muted-color !important; /* stylelint-disable-line declaration-no-important */
+
+        // Darkened for a white page, so it falls below the threshold once the page is dark.
+        @include dark-mode {
+            color: var(--#{$prefix}gray-600) !important; /* stylelint-disable-line declaration-no-important */
+        }
     }
 
     .author-header {
@@ -480,7 +616,7 @@ $input-line-height-lg:  1.5 !default;
         height: $grading-icon-button-size;
         width: $grading-icon-button-size;
         border-radius: $grading-icon-button-size * 0.5;
-        background-color: $gray-200;
+        background-color: var(--#{$prefix}gray-200);
     }
     to {
         width: 100%;
@@ -515,7 +651,7 @@ $input-line-height-lg:  1.5 !default;
         height: $grading-icon-button-size;
         width: $grading-icon-button-size;
         border-radius: $grading-icon-button-size * 0.5;
-        background-color: $gray-200;
+        background-color: var(--#{$prefix}gray-200);
     }
 }
 
@@ -919,7 +1055,7 @@ $input-line-height-lg:  1.5 !default;
                     position: absolute;
                     top: calc(#{$author-image-width} + #{map-get($spacers, 2)});
                     content: "";
-                    background-color: $gray-200;
+                    background-color: var(--#{$prefix}gray-200);
                     width: 2px;
                     height: calc(100% - #{$author-image-width} + #{map-get($spacers, 2)});
                 }
@@ -1027,6 +1163,10 @@ div#dock {
     .fitem .felement .form-select {
         align-self: flex-start;
     }
+    .mediaplugin,
+    .mediaplugin video {
+        min-width: 200px;
+    }
 }
 .path-mod-lesson .table td {
     vertical-align: middle;
@@ -1107,7 +1247,7 @@ div#dock {
                     width: 20px;
                     height: 20px;
                     border: $border-width solid $border-color;
-                    background-color: $white;
+                    background-color: var(--#{$prefix}white);
                     font-size: $font-size-base * .6;
                 }
             }
@@ -1125,13 +1265,13 @@ div#dock {
 }
 
 .userinitials {
-    background-color: $gray-200;
+    background-color: var(--#{$prefix}gray-200);
     vertical-align: middle;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    color: $gray-800;
+    color: var(--#{$prefix}gray-800);
     font-weight: normal;
     margin-right: $spacer * 0.25;
     &.size-16,
@@ -1219,7 +1359,7 @@ img.userpicture {
     span.qnbutton {
         cursor: default;
         background-color: $input-disabled-bg;
-        color: $gray-700;
+        color: var(--#{$prefix}gray-700);
     }
 
     a.qnbutton:hover,
@@ -1262,14 +1402,35 @@ img.userpicture {
         border-color: shift-color($warning, 40%);
     }
 
+    .qnbutton.correct {
+        // The tint colour-codes the answer state, so it stays and the label goes dark rather than following the mode.
+        @include dark-mode {
+            color: $gray-900;
+        }
+    }
+
     .qnbutton.correct,
     .qnbutton.correct .trafficlight {
         background-color: #dff4d8; /* light green */
     }
 
+    .qnbutton.incorrect {
+        // The tint colour-codes the answer state, so it stays and the label goes dark rather than following the mode.
+        @include dark-mode {
+            color: $gray-900;
+        }
+    }
+
     .qnbutton.incorrect,
     .qnbutton.incorrect .trafficlight {
         background-color: #fdd; /* light red */
+    }
+
+    .qnbutton.partiallycorrect {
+        // The tint colour-codes the answer state, so it stays and the label goes dark rather than following the mode.
+        @include dark-mode {
+            color: $gray-900;
+        }
     }
 
     .qnbutton.partiallycorrect,
@@ -1285,7 +1446,7 @@ img.userpicture {
     .qnbutton.answersaved .trafficlight,
     .qnbutton.requiresgrading,
     .qnbutton.requiresgrading .trafficlight {
-        background-color: $gray-300;
+        background-color: var(--#{$prefix}gray-300);
     }
 
     .qnbutton.notyetanswered .trafficlight,
@@ -1319,7 +1480,7 @@ img.userpicture {
     .qnbutton.complete .trafficlight,
     .qnbutton.answersaved .trafficlight,
     .qnbutton.requiresgrading .trafficlight {
-        background-color: $gray-300;
+        background-color: var(--#{$prefix}gray-300);
     }
 }
 
@@ -1360,7 +1521,7 @@ img.userpicture {
     z-index: $zindex-sticky;
     #quiz-timer {
         border: $border-width solid $red;
-        background-color: $white;
+        background-color: var(--#{$prefix}white);
     }
 }
 .pagelayout-embedded #quiz-timer-wrapper {
@@ -1531,6 +1692,16 @@ $popout-header-height: 4rem;
     z-index: 1;
 }
 
+// At the small viewport produced by high browser zoom the primary navbar is no
+// longer fixed, so a sticky grading-table header would consume a large part of
+// the available height. Make the header non-sticky at this breakpoint instead
+// so submission rows stay readable.
+@media (max-width: map-get($grid-breakpoints, "sm")) and (max-height: 320px) {
+    .path-mod-assign .gradingtable thead tr {
+        position: static;
+    }
+}
+
 /**
  * Mod LTI.
  */
@@ -1551,11 +1722,16 @@ $popout-header-height: 4rem;
     }
     span.feedback_depend {
         color: $danger;
+
+        // The danger colour itself is picked for a white page.
+        @include dark-mode {
+            color: var(--#{$prefix}danger-text-emphasis);
+        }
     }
     hr.feedback_pagebreak {
         height: 4px;
-        color: $gray-600;
-        background-color: $gray-600;
+        color: var(--#{$prefix}gray-600);
+        background-color: var(--#{$prefix}gray-600);
         border: 0;
         margin: 0;
     }
@@ -1584,7 +1760,7 @@ $popout-header-height: 4rem;
         .feedback_itemlist.sortable-list-is-dragged {
             padding: map-get($spacers, 3);
             border: $border-width solid $border-color;
-            background-color: $white;
+            background-color: var(--#{$prefix}white);
             position: relative;
             @include border-radius();
             .itemname {
@@ -1635,7 +1811,7 @@ $popout-header-height: 4rem;
             padding-top: 10px;
         }
         tr:hover {
-            background: $gray-300;
+            background: var(--#{$prefix}gray-300);
         }
         td.singlevalue:before,
         td.optionname:before {
@@ -1656,36 +1832,5 @@ $popout-header-height: 4rem;
     #showentrytable td.cell.deleteentry,
     #showentryanontable td.cell.deleteentry {
         width: 10px;
-    }
-
-    // Responses navigation.
-    .response_navigation {
-        margin: map-get($spacers, 2) 0;
-        a {
-            display: block;
-            &.back_to_list {
-                text-align: center;
-            }
-        }
-        .prev_response {
-            text-align: left;
-            &:before {
-                /*rtl:raw:
-                content: ' ► ';
-                */
-                /*rtl:remove*/
-                content: ' ◄ ';
-            }
-        }
-        .next_response {
-            text-align: right;
-            &:after {
-                /*rtl:raw:
-                content: ' ◄ ';
-                */
-                /*rtl:remove*/
-                content: ' ► ';
-            }
-        }
     }
 }

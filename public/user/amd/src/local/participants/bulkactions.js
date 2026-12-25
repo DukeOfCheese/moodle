@@ -28,6 +28,7 @@ import SaveCancelModal from 'core/modal_save_cancel';
 import Notification from 'core/notification';
 import Templates from 'core/templates';
 import {add as notifyUser} from 'core/toast';
+import {notifyFailures} from 'core_message/message_send_bulk';
 
 /**
  * Show the add note popup
@@ -178,15 +179,27 @@ const submitSendMessage = (modal, users, text) => {
             text,
         };
     });
-
     return Repository.sendMessagesToUsers(messages)
-    .then(messageIds => {
-        if (messageIds.length == 1) {
-            return Str.get_string('sendbulkmessagesentsingle', 'core_message');
-        } else {
-            return Str.get_string('sendbulkmessagesent', 'core_message', messageIds.length);
+    .then(async(messageIds) => {
+        // The web service reports per-message failures in the response (msgid = -1) rather than throwing.
+        // To help teachers know which messages could not be sent, show the reasons.
+        const failures = messageIds.filter(msg => msg.msgid < 1);
+        await notifyFailures(failures);
+
+        const sent = messageIds.length - failures.length;
+        if (failures.length === 0) {
+            notifyUser(sent === 1 ?
+                await Str.getString('sendbulkmessagesentsingle', 'core_message') :
+                await Str.getString('sendbulkmessagesent', 'core_message', sent));
+        } else if (sent > 0) {
+            // Customise the toast message to indicate there was an issue with sending.
+            notifyUser(
+                await Str.getString('sendbulkmessagesentwitherrors', 'core_message', {sent, total: messageIds.length}),
+                {type: 'warning', closeButton: true, autohide: false}
+            );
         }
+        // When nothing was sent, the error notifications are enough.
+        return;
     })
-    .then(msg => notifyUser(msg))
     .catch(Notification.exception);
 };

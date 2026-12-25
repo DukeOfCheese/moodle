@@ -25,10 +25,10 @@ use core_sms\task\send_sms_task;
  * @category   test
  * @copyright  2024 Andrew Lyons <andrew@nicols.co.uk>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers \core_sms\manager
- * @covers \core_sms\message
- * @covers \core_sms\gateway
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_sms\manager::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_sms\message::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_sms\gateway::class)]
 final class manager_test extends \advanced_testcase {
     public static function setUpBeforeClass(): void {
         require_once(__DIR__ . "/fixtures/dummy_gateway.php");
@@ -232,11 +232,11 @@ final class manager_test extends \advanced_testcase {
     /**
      * Test that the manager can get gateways for a message.
      *
-     * @dataProvider gateway_priority_provider
      * @param string $recipientnumber
      * @param int $matchcount
      * @param ?string $gw
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('gateway_priority_provider')]
     public function test_get_gateways_for_message(
         string $recipientnumber,
         int $matchcount,
@@ -465,6 +465,7 @@ final class manager_test extends \advanced_testcase {
         $this->assertCount(1, $adhoctask);
 
         // Now lets run the task and check if SMS is sent.
+        $this->expectOutputRegex('/SMS send status: gateway_sent/');
         $this->run_all_adhoc_tasks();
 
         $message = $manager->get_message(['id' => $message->id]);
@@ -550,5 +551,42 @@ final class manager_test extends \advanced_testcase {
         $messages = iterator_to_array($result);
         $this->assertCount(1, $messages);
         array_walk($messages, fn ($message) => $this->assertInstanceOf(message::class, $message));
+    }
+
+    /**
+     * Test async message is resent when gateway is not available.
+     */
+    public function test_resend_when_gateway_not_available(): void {
+        $this->resetAfterTest();
+
+        $manager = \core\di::get(\core_sms\manager::class);
+
+        $message = $manager->send(
+            recipientnumber: '+447123456789',
+            content: 'Hello, world!',
+            component: 'core',
+            messagetype: 'test',
+            recipientuserid: null,
+            async: true,
+        );
+
+        $messagedbrecords = $manager->get_messages();
+        $messages = iterator_to_array($messagedbrecords);
+        $this->assertCount(1, $messages);
+
+        $adhoctask = \core\task\manager::get_adhoc_tasks(send_sms_task::class);
+        $this->assertCount(1, $adhoctask);
+
+        try {
+            $this->expectOutputRegex('/SMS failed status: gateway_not_available - task will retry/');
+            $this->run_all_adhoc_tasks();
+            $this->fail('Exception expected');
+        } catch (\moodle_exception $e) {
+            $message = $manager->get_message(['id' => $message->id]);
+            $this->assertEquals(message_status::GATEWAY_NOT_AVAILABLE, $message->status);
+
+            $adhoctask = \core\task\manager::get_adhoc_tasks(send_sms_task::class);
+            $this->assertCount(1, $adhoctask);
+        }
     }
 }

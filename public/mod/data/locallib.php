@@ -254,21 +254,42 @@ class data_portfolio_caller extends portfolio_module_caller_base {
     }
 
     /**
-     * @global object
-     * @return bool|void
+     * Restore the complete serialised state without re-querying the database.
+     *
+     * Calling load_data() here would be slower and would rebuild the records from
+     * the resuming context instead of the user who started the export.
+     *
+     * @param array $data Array of object properties.
      */
-    public function __wakeup() {
+    public function __unserialize(array $data): void {
+        // Strip PHP's null-byte prefixes from protected/private property names in
+        // legacy payloads, for example "\0*\0recordid".
+        foreach ($data as $name => $value) {
+            $parts = explode("\x00", (string) $name);
+            $name = end($parts);
+            if (property_exists($this, $name)) {
+                $this->{$name} = $value;
+            }
+        }
+
         global $CFG;
         if (empty($CFG)) {
-            return true; // too early yet
+            return; // Too early yet.
         }
-        foreach ($this->fieldtypes as $key => $field) {
-            $filepath = $CFG->dirroot . '/mod/data/field/' . $field .'/field.class.php';
-            if (!file_exists($filepath)) {
-                continue;
+
+        // Rebuild field objects if their classes were not loaded during unserialization.
+        if (is_array($this->fieldtypes) && is_array($this->fields)) {
+            foreach ($this->fieldtypes as $key => $field) {
+                if (!isset($this->fields[$key])) {
+                    continue;
+                }
+                $filepath = $CFG->dirroot . '/mod/data/field/' . $field . '/field.class.php';
+                if (!file_exists($filepath)) {
+                    continue;
+                }
+                require_once($filepath);
+                $this->fields[$key] = fullclone($this->fields[$key]);
             }
-            require_once($filepath);
-            $this->fields[$key] = unserialize(serialize($this->fields[$key]));
         }
     }
 
@@ -1072,10 +1093,6 @@ function data_search_entries($data, $cm, $context, $mode, $currentgroup, $search
         $searcharray = array();
     }
 
-    if (core_text::strlen($search) < 2) {
-        $search = '';
-    }
-
     $approvecap = has_capability('mod/data:approve', $context);
     $canmanageentries = has_capability('mod/data:manageentries', $context);
 
@@ -1171,7 +1188,7 @@ function data_search_entries($data, $cm, $context, $mode, $currentgroup, $search
             $initialparams['myid3'] = $params['myid2'];
         }
 
-        if ($search) {
+        if ($search !== '') {
             $searchselect = " AND (".$DB->sql_like('c.content', ':search1', false)."
                               OR ".$DB->sql_like('u.firstname', ':search2', false)."
                               OR ".$DB->sql_like('u.lastname', ':search3', false)." ) ";
@@ -1211,7 +1228,7 @@ function data_search_entries($data, $cm, $context, $mode, $currentgroup, $search
             $initialparams['myid3'] = $params['myid2'];
         }
 
-        if ($search) {
+        if ($search !== '') {
             $searchselect = " AND (".$DB->sql_like('c.content', ':search1', false)." OR
                 ".$DB->sql_like('u.firstname', ':search2', false)." OR
                 ".$DB->sql_like('u.lastname', ':search3', false)." ) ";
@@ -1361,7 +1378,12 @@ function data_build_search_array($data, $paging, $searcharray, $defaults = null,
                     $val = '';
                 }
             }
-            if (!empty($val)) {
+
+            // Account for both arrays and empty text.
+            if (
+                (is_array($val) && !empty($val)) ||
+                ((string) $val !== '')
+            ) {
                 $searcharray[$field->id] = new stdClass();
                 list($searcharray[$field->id]->sql, $searcharray[$field->id]->params) = $searchfield->generate_sql('c'.$field->id, $val);
                 $searcharray[$field->id]->data = $val;

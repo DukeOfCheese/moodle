@@ -61,7 +61,7 @@ export default class Renderer {
     requiredJS = null;
 
     /** @var {String} themeName for the current render */
-    currentThemeName = '';
+    currentThemeName = undefined;
 
     /** @var {Number} uniqInstances Count of times this constructor has been called. */
     static uniqInstances = 0;
@@ -109,7 +109,7 @@ export default class Renderer {
         this.requiredStrings = [];
         this.requiredJS = [];
         this.requiredDates = [];
-        this.currentThemeName = '';
+        this.currentThemeName = undefined;
     }
 
     /**
@@ -230,6 +230,84 @@ export default class Renderer {
     jsHelper(context, sectionText, helper) {
         this.requiredJS.push(helper(sectionText, context));
         return '';
+    }
+
+    /**
+     * Helper used to render {{#react}}{"component": "mycomponent", "props": {"a": "b"}}[optional placeholder content]{{/react}}.
+     *
+     * @param {object} context
+     * @param {string} sectionText
+     * @param {function} helper
+     * @returns {string}
+     */
+    reactHelper(context, sectionText, helper) {
+        // The sectionText should be a JSON string containing the component and props for the React component to render.
+        // It has an optional placeholder content that can be used to provide content for the React component in case
+        // the JS fails to load or execute. This is rendered as part of the helper and passed to the React component as a prop.
+        const trimmedContent = helper(
+            sectionText,
+            context,
+        );
+
+        const createReactRoot = (content) => {
+            // Attempt to parse the content as JSON.
+            // Strip trailing commas (common mistake) to match the PHP helper behaviour.
+            // If this fails, it will be caught in the parent.
+            const data = JSON.parse(content.trim().replace(/,(\s*[}\]])/g, '$1'));
+
+            const root = document.createElement('div');
+
+            for (const [key, value] of Object.entries(data)) {
+                // Skip null or empty values.
+                if (value === null || value === '') {
+                    continue;
+                } else if (key === 'component') {
+                    root.setAttribute('data-react-component', value);
+                } else if (key === 'props') {
+                    root.setAttribute('data-react-props', JSON.stringify(value));
+                } else if (typeof value === 'boolean') {
+                    if (value) {
+                        root.setAttribute(key, '');
+                    }
+                } else if (typeof value === 'object') {
+                    root.setAttribute(key, JSON.stringify(value));
+                } else {
+                    // By the time you reach the else branch, every other type has been handled
+                    // The only remaining types are number and string.
+                    root.setAttribute(key, String(value));
+                }
+            }
+
+            return root;
+        };
+
+        // We are going to try and extract the JSON part of the content by looking for the first {
+        // Then we'll look for the matching } by moving from the end of the string until we find a valid JSON.
+        // This allows us to support content after the JSON which can be used as a placeholder for when JS fails to load or execute.
+        const firstCurlyIndex = trimmedContent.indexOf('{');
+        if (firstCurlyIndex === -1) {
+            // No JSON found, render the whole content as a placeholder.
+            return helper(sectionText, context);
+        }
+
+        let lastCurlyIndex = trimmedContent.length;
+
+        do {
+            try {
+                const contentDiv = createReactRoot(trimmedContent.substring(firstCurlyIndex, lastCurlyIndex + 1));
+                contentDiv.innerHTML = trimmedContent.substring(lastCurlyIndex + 1);
+
+                return contentDiv.outerHTML;
+            } catch (e) {
+                // Still not valid JSON. Keep trying.
+            }
+
+            // Find the last curly brace before the current lastCurlyIndex.
+            lastCurlyIndex = trimmedContent.lastIndexOf('}', lastCurlyIndex - 1);
+        } while (lastCurlyIndex > firstCurlyIndex);
+
+        // No JSON found, render the whole content as a placeholder.
+        return trimmedContent;
     }
 
     /**
@@ -377,6 +455,37 @@ export default class Renderer {
     }
 
     /**
+     * HTML datetime helper to use an existing datetime value, or format a timestamp for an HTML datetime attribute.
+     *
+     * The WHATWG HTML standard requires datetime values to match one of its defined formats.
+     * We use the global date and time format by default to represent the timestamp with a
+     * Gregorian date, time and the user's timezone offset, e.g., 1933-01-02T00:00+0000.
+     *
+     * The userdate helper is not suitable for this because it removes the leading zero requested
+     * by %d and uses the user's calendar. It exposes no options to change these behaviours.
+     *
+     * This helper is an internal implementation detail of core/time_element and is not intended for third-party use.
+     * The PHP equivalent is \core\output\mustache_html_datetime_helper. Keep them in sync.
+     *
+     * See https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#valid-global-date-and-time-string
+     *
+     * @method htmlDateTimeHelper
+     * @private
+     * @param {object} context The current mustache context.
+     * @param {string} sectionText The text to parse the arguments from.
+     * @param {function} helper Used to render subsections of the text.
+     * @returns {string}
+     */
+    htmlDateTimeHelper(context, sectionText, helper) {
+        const parseArguments = text => text.match(/^([^,]*),([^,]*),(.*)$/s).slice(1);
+        const renderArgument = value => helper(value.trim(), context);
+        const [datetime, timestamp, format] = parseArguments(sectionText).map(renderArgument);
+        const date = {timestamp, format, type: 'gregorian', fixday: 0, fixhour: 0};
+
+        return datetime || `[[_t_${this.requiredDates.push(date) - 1}]]`;
+    }
+
+    /**
      * Return a helper function to be added to the context for rendering the a
      * template.
      *
@@ -448,9 +557,11 @@ export default class Renderer {
         context.cleanstr = this.addHelperFunction(this.cleanStringHelper, context);
         context.pix = this.addHelperFunction(this.pixHelper, context);
         context.js = this.addHelperFunction(this.jsHelper, context);
+        context.react = this.addHelperFunction(this.reactHelper, context);
         context.quote = this.addHelperFunction(this.quoteHelper, context);
         context.shortentext = this.addHelperFunction(this.shortenTextHelper, context);
         context.userdate = this.addHelperFunction(this.userDateHelper, context);
+        context.htmldatetime = this.addHelperFunction(this.htmlDateTimeHelper, context);
         context.globals = {config: config};
         context.currentTheme = themeName;
     }
@@ -621,6 +732,7 @@ export default class Renderer {
             // values as well.
             this.requiredDates = this.requiredDates.map(function(date) {
                 return {
+                    ...date,
                     timestamp: this.treatStringsInContent(date.timestamp, stringMap),
                     format: this.treatStringsInContent(date.format, stringMap)
                 };

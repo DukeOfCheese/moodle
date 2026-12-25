@@ -40,9 +40,9 @@ require_once($CFG->libdir . "/phpunit/classes/restore_date_testcase.php");
  * @copyright 2018 - present, Blindside Networks Inc
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @author    Laurent David (laurent@call-learning.fr)
- * @covers \backup_bigbluebuttonbn_activity_task
- * @covers \restore_bigbluebuttonbn_activity_task
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\backup_bigbluebuttonbn_activity_task::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\restore_bigbluebuttonbn_activity_task::class)]
 final class backup_restore_test extends restore_date_testcase {
     use testcase_helper_trait;
 
@@ -182,13 +182,12 @@ final class backup_restore_test extends restore_date_testcase {
 
     /**
      * Check duplicating activity does not duplicate meeting id
-     *
-     * @dataProvider bbb_type_provider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('bbb_type_provider')]
     public function test_duplicate_module_no_meetingid(int $type): void {
         list($bbactivitycontext, $bbactivitycm, $bbactivity)
             = $this->create_instance($this->get_course(), ['type' => $type]);
-        $newcm = duplicate_module($this->get_course(), $bbactivitycm);
+        $newcm = \core_courseformat\formatactions::cm($this->get_course())->duplicate($bbactivitycm->id);
         $oldinstance = instance::get_from_cmid($bbactivitycm->id);
         $newinstance = instance::get_from_cmid($newcm->id);
 
@@ -197,16 +196,15 @@ final class backup_restore_test extends restore_date_testcase {
 
     /**
      * Check that using the recycle bin keeps the meeting id
-     *
-     * @dataProvider bbb_type_provider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('bbb_type_provider')]
     public function test_recycle_module_keep_meetingid(int $type): void {
         list($bbactivitycontext, $bbactivitycm, $bbactivity)
             = $this->create_instance($this->get_course(), ['type' => $type]);
         // Delete the course module.
         \core_courseformat\formatactions::cm($this->course->id)->delete($bbactivitycm->id);
         // Now, run the course module deletion adhoc task.
-        \phpunit_util::run_all_adhoc_tasks();
+        \core\test\phpunit\phpunit_util::run_all_adhoc_tasks();
         $currentinstances = instance::get_all_instances_in_course($this->course->id);
         $this->assertEmpty($currentinstances);
         // Try restoring.
@@ -246,5 +244,73 @@ final class backup_restore_test extends restore_date_testcase {
             array_filter((array) $bbboriginal, $filterfunction, ARRAY_FILTER_USE_KEY),
             array_filter((array) $bbbdest, $filterfunction, ARRAY_FILTER_USE_KEY)
         );
+    }
+
+    /**
+     * Test that timecreated and timemodified are the same during backup and restore.
+     *
+     * This confirms that apply_date_offset is NOT applied to these fields.
+     */
+    public function test_backup_restore_time_dates(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        // Make an activity, a recording, and a log.
+        [$bbactivitycontext, $bbactivitycm, $bbactivity] = $this->create_instance($this->get_course());
+
+        // Due to mod_helper::process_pre_save_instance, any new instances have their timemodified set to zero.
+        // So manually update it here.
+        $DB->update_record('bigbluebuttonbn', ['id' => $bbactivity->id, 'timemodified' => time()]);
+        $bbactivity = $DB->get_record('bigbluebuttonbn', ['id' => $bbactivity->id]);
+
+        $recording = new recording(0, (object)[
+            'courseid' => $this->get_course()->id,
+            'bigbluebuttonbnid' => $bbactivity->id,
+            'groupid' => 0,
+            'recordingid' => '123456789',
+            'imported' => 0,
+            'status' => recording::RECORDING_STATUS_PROCESSED,
+        ]);
+        $recording->save();
+        $log = $DB->get_record('bigbluebuttonbn_logs', ['courseid' => $this->get_course()->id]);
+
+        $this->assertCount(1, $DB->get_records(recording::TABLE));
+        $this->assertCount(1, $DB->get_records('bigbluebuttonbn_logs'));
+        $this->assertCount(1, $DB->get_records('bigbluebuttonbn'));
+
+        $originalrecordingtimecreated = $recording->get('timecreated');
+        $originalrecordingtimemodified = $recording->get('timemodified');
+        $originalactivitytimecreated = $bbactivity->timecreated;
+        $originalactivitytimemodified = $bbactivity->timemodified;
+        $originallogtimecreated = $log->timecreated;
+
+        // Update the course to have a start time in the future.
+        $testtime = time();
+        $originalcoursestarttime = $testtime + YEARSECS;
+        $DB->update_record('course', ['id' => $this->get_course()->id, 'startdate' => $originalcoursestarttime]);
+
+        // Backup and restore to new course, with a start date even later in the future.
+        $newcoursestartime = $testtime + 2 * YEARSECS;
+        $newcourseid = $this->backup_and_restore($this->get_course(), $newcoursestartime);
+
+        // Sanity check the backup and restore was ok.
+        $this->assertCount(2, $DB->get_records(recording::TABLE));
+        $this->assertCount(2, $DB->get_records('bigbluebuttonbn_logs'));
+        $this->assertCount(2, $DB->get_records('bigbluebuttonbn'));
+
+        $newactivity = $DB->get_record('bigbluebuttonbn', ['course' => $newcourseid]);
+        $newlog = $DB->get_record('bigbluebuttonbn_logs', ['courseid' => $newcourseid]);
+        $newrecording = $DB->get_record(recording::TABLE, ['courseid' => $newcourseid]);
+        $this->assertNotEmpty($newactivity);
+        $this->assertNotEmpty($newlog);
+        $this->assertNotEmpty($newrecording);
+
+        // Assert times is the same.
+        $this->assertEquals($originalrecordingtimecreated, $newrecording->timecreated);
+        $this->assertEquals($originalrecordingtimemodified, $newrecording->timemodified);
+        $this->assertEquals($originalactivitytimecreated, $newactivity->timecreated);
+        $this->assertEquals($originalactivitytimemodified, $newactivity->timemodified);
+        $this->assertEquals($originallogtimecreated, $newlog->timecreated);
+        // Note: Logs don't have a timemodified.
     }
 }

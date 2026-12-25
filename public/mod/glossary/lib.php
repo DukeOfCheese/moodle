@@ -1043,10 +1043,10 @@ function glossary_get_entries_search($concept, $courseid) {
 }
 
 /**
- * @global object
- * @global object
+ * Print the glossary entry.
+ *
  * @param object $course
- * @param object $course
+ * @param stdClass $cm
  * @param object $glossary
  * @param object $entry
  * @param string $mode
@@ -1054,9 +1054,22 @@ function glossary_get_entries_search($concept, $courseid) {
  * @param int $printicons
  * @param int $displayformat
  * @param bool $printview
+ * @param int $conceptheadinglevel The heading level to use for rendering the concept within the heading element.
  * @return mixed
+ * @package mod_glossary
  */
-function glossary_print_entry($course, $cm, $glossary, $entry, $mode='',$hook='',$printicons = 1, $displayformat  = -1, $printview = false) {
+function glossary_print_entry(
+    $course,
+    $cm,
+    $glossary,
+    $entry,
+    $mode = '',
+    $hook = '',
+    $printicons = 1,
+    $displayformat = -1,
+    $printview = false,
+    $conceptheadinglevel = 3,
+) {
     global $USER, $CFG;
     $return = false;
     if ( $displayformat < 0 ) {
@@ -1073,10 +1086,19 @@ function glossary_print_entry($course, $cm, $glossary, $entry, $mode='',$hook=''
         if (file_exists($formatfile)) {
             include_once($formatfile);
             if (function_exists($functionname)) {
-                $return = $functionname($course, $cm, $glossary, $entry,$mode,$hook,$printicons);
+                $return = $functionname(
+                    $course,
+                    $cm,
+                    $glossary,
+                    $entry,
+                    $mode,
+                    $hook,
+                    $printicons,
+                    conceptheadinglevel: $conceptheadinglevel,
+                );
             } else if ($printview) {
                 //If the glossary_print_entry_XXXX function doesn't exist, print default (old) print format
-                $return = glossary_print_entry_default($entry, $glossary, $cm);
+                $return = glossary_print_entry_default($entry, $glossary, $cm, $conceptheadinglevel);
             }
         }
     }
@@ -1089,14 +1111,15 @@ function glossary_print_entry($course, $cm, $glossary, $entry, $mode='',$hook=''
  * @param object $entry
  * @param object $glossary
  * @param object $cm
+ * @param int $conceptheadinglevel The heading level to use for the concept.
  * @return void Output is echo'd
  */
-function glossary_print_entry_default ($entry, $glossary, $cm) {
-    global $CFG;
+function glossary_print_entry_default($entry, $glossary, $cm, int $conceptheadinglevel = 3) {
+    global $CFG, $OUTPUT;
 
     require_once($CFG->libdir . '/filelib.php');
 
-    echo $OUTPUT->heading(strip_tags($entry->concept), 4);
+    echo $OUTPUT->heading(strip_tags($entry->concept), $conceptheadinglevel);
 
     $definition = $entry->definition;
 
@@ -1116,13 +1139,17 @@ function glossary_print_entry_default ($entry, $glossary, $cm) {
 }
 
 /**
- * Print glossary concept/term as a heading &lt;h4>
- * @param object $entry
+ * Print glossary concept/term as a heading.
+ *
+ * @param object $entry The glossary entry object.
+ * @param bool $return Whether to return the text instead of echoing it.
+ * @param int $headinglevel What heading level to use.
+ * @return string|void
+ * @package mod_glossary
  */
-function  glossary_print_entry_concept($entry, $return=false) {
+function glossary_print_entry_concept($entry, $return = false, int $headinglevel = 3) {
     global $OUTPUT;
-
-    $text = $OUTPUT->heading(format_string($entry->concept), 4);
+    $text = $OUTPUT->heading(format_string($entry->concept), $headinglevel);
     if (!empty($entry->highlight)) {
         $text = highlight($entry->highlight, $text);
     }
@@ -1359,22 +1386,24 @@ function glossary_print_entry_lower_section($course, $cm, $glossary, $entry, $mo
         $icons   = glossary_print_entry_icons($course, $cm, $glossary, $entry, $mode, $hook,'html');
     }
     if ($aliases || $icons || !empty($entry->rating)) {
-        echo '<table class="table-reboot">';
         if ( $aliases ) {
             $id = "keyword-{$entry->id}";
-            echo '<tr valign="top"><td class="aliases hstack gap-2">' .
-                '<label for="' . $id . '">' . get_string('aliases', 'glossary') . ': </label>' .
-                $aliases . '</td></tr>';
+            $label = html_writer::label(get_string('aliases', 'glossary') . ': ', $id, attributes: [
+                'class' => 'col-auto col-form-label',
+            ]);
+            $select = html_writer::div($aliases, 'col-auto ps-0');
+            echo html_writer::div($label . $select, 'row mb-3 aliases pt-1');
         }
         if ($icons) {
-            echo '<tr valign="top"><td class="icons">'.$icons.'</td></tr>';
+            echo html_writer::div($icons, 'text-end');
         }
         if (!empty($entry->rating)) {
-            echo '<tr valign="top"><td class="ratings pt-3">';
+            echo html_writer::start_tag('div', [
+                'class' => 'ratings pt-3',
+            ]);
             glossary_print_entry_ratings($course, $entry);
-            echo '</td></tr>';
+            echo html_writer::end_tag('div');
         }
-        echo '</table>';
 
         if ($printseparator) {
             echo "<hr>\n";
@@ -1408,29 +1437,40 @@ function glossary_print_entry_attachment($entry, $cm, $format = null, $unused1 =
 }
 
 /**
- * @global object
+ * Returns the HTML for the approval button for the entries pending approval.
+ *
+ * @param stdClass $entry The glossary entry record.
+ * @param string $mode The display mode.
+ * @param string $align The alignment of the approval button.
+ */
+function glossary_get_entry_approval(stdClass $entry, string $mode, string $align = "right"): string {
+    global $OUTPUT;
+
+    if ($mode == 'approval' && !$entry->approved) {
+        $actionicon = $OUTPUT->action_icon(
+            new moodle_url('approve.php', ['eid' => $entry->id, 'mode' => $mode, 'sesskey' => sesskey()]),
+            new pix_icon('t/approve', get_string('approve', 'glossary'), '', ['class' => 'iconsmall', 'align' => $align])
+        );
+        $alignclass = '';
+        if ($align === 'right') {
+            $alignclass = 'text-end';
+        }
+        return html_writer::div($actionicon, $alignclass);
+    }
+    return '';
+}
+
+/**
+ * Prints the approval button for the entries pending approval.
+ *
  * @param object $cm
  * @param object $entry
  * @param string $mode
  * @param string $align
- * @param bool $insidetable
+ * @param bool $insidetable Deprecated since Moodle 5.2. The approval button should not be rendered inside a layout table.
  */
-function  glossary_print_entry_approval($cm, $entry, $mode, $align="right", $insidetable=true) {
-    global $CFG, $OUTPUT;
-
-    if ($mode == 'approval' and !$entry->approved) {
-        if ($insidetable) {
-            echo '<table class="glossaryapproval table-reboot" align="' . $align . '"><tr><td align="' . $align . '">';
-        }
-        echo $OUTPUT->action_icon(
-            new moodle_url('approve.php', array('eid' => $entry->id, 'mode' => $mode, 'sesskey' => sesskey())),
-            new pix_icon('t/approve', get_string('approve','glossary'), '',
-                array('class' => 'iconsmall', 'align' => $align))
-        );
-        if ($insidetable) {
-            echo '</td></tr></table>';
-        }
-    }
+function glossary_print_entry_approval($cm, $entry, $mode, $align = "right", $insidetable = true) {
+    echo glossary_get_entry_approval($entry, $mode, $align);
 }
 
 /**
@@ -1969,7 +2009,7 @@ function glossary_print_categories_menu($cm, $glossary, $hook, $category) {
      echo '<td align="center" style="width:20%">';
 
      $select = new single_select(new moodle_url("/mod/glossary/view.php", array('id'=>$cm->id, 'mode'=>'cat')), 'hook', $menu, $selected, null, "catmenu");
-     $select->set_label(get_string('categories', 'glossary'), array('class' => 'accesshide'));
+     $select->set_label(get_string('categories', 'glossary'), ['class' => 'visually-hidden']);
      echo $OUTPUT->render($select);
 
      echo '</td>';
@@ -2141,7 +2181,7 @@ function glossary_print_sorting_links($cm, $mode, $sortkey = '',$sortorder = '')
          }
          $sort        = get_string("sortby", "glossary");
      }
-     $current = '<span class="accesshide">'.get_string('current', 'glossary', "$currentsort $currentorder").'</span>';
+     $current = '<span class="visually-hidden">' . get_string('current', 'glossary', "$currentsort $currentorder") . '</span>';
      echo "<br />$current $sort: $sbtag<a title=\"$ssort $sordertitle\" href=\"$CFG->wwwroot/mod/glossary/view.php?id=$cm->id&amp;sortkey=$sorder$sneworder&amp;mode=$mode\">$ssort$sicon</a>$sendbtag | ".
                           "$fbtag<a title=\"$fsort $fordertitle\" href=\"$CFG->wwwroot/mod/glossary/view.php?id=$cm->id&amp;sortkey=$forder$fneworder&amp;mode=$mode\">$fsort$ficon</a>$fendbtag<br />";
 }
@@ -2228,7 +2268,7 @@ function glossary_print_dynaentry($courseid, $entries, $displayformat = -1) {
             if (file_exists($formatfile)) {
                 include_once($formatfile);
                 if (function_exists($functionname)) {
-                    $functionname($course, $cm, $glossary, $entry,'','','','');
+                    $functionname($course, $cm, $glossary, $entry, '', '', 1, '');
                 }
             }
         }
@@ -2657,8 +2697,8 @@ function glossary_get_paging_bar($totalcount, $page, $perpage, $baseurl, $maxpag
         $specialselected = true;
     }
 
-    //If there are results (more than 1 page)
-    if ($totalcount > $perpage) {
+    // Build pagination code if there is more than 1 page and we are not viewing ALL entries.
+    if ($totalcount > $perpage && $page !== -1) {
         $code .= "<div style=\"text-align:center\">";
         $code .= "<p>".get_string("page").":";
 
@@ -3482,7 +3522,8 @@ function glossary_get_entries_by_letter($glossary, $context, $letter, $from, $li
     if ($letter != 'ALL' && $letter != 'SPECIAL' && core_text::strlen($letter)) {
         // Build a new array with the filtered entries.
         foreach ($entries as $key => $entry) {
-            if (strtoupper(substr(format_string($entry->concept), 0, 1)) === strtoupper($letter)) {
+            $prefix = core_text::substr(format_string($entry->concept), 0, core_text::strlen($letter));
+            if (core_text::strtoupper($prefix) === core_text::strtoupper($letter)) {
                 // Add it when starting with the correct letter.
                 $filteredentries[$key] = $entry;
             }
@@ -3492,8 +3533,10 @@ function glossary_get_entries_by_letter($glossary, $context, $letter, $from, $li
 
     if ($letter == 'SPECIAL') {
         // Build a new array with the filtered entries.
+        $alphabet = explode(',', core_text::strtoupper(get_string('alphabet', 'langconfig')));
         foreach ($entries as $key => $entry) {
-            if (!ctype_alpha(substr(format_string($entry->concept), 0, 1))) {
+            $firstchar = core_text::strtoupper(core_text::substr(format_string($entry->concept), 0, 1));
+            if (!in_array($firstchar, $alphabet, true)) {
                 // Add it when starting with a non-letter character.
                 $filteredentries[$key] = $entry;
             }
@@ -3506,21 +3549,31 @@ function glossary_get_entries_by_letter($glossary, $context, $letter, $from, $li
         $filteredentries = $entries;
     }
 
-    // Now sort the array in regard to the current language.
-    usort($filteredentries, function($a, $b) {
-        return format_string($a->concept) <=> format_string($b->concept);
-    });
+    // Build an auxiliary array mapping keys to formatted concepts for locale-aware sorting.
+    $sortkeys = [];
+    foreach ($filteredentries as $key => $entry) {
+        $sortkeys[$key] = format_string($entry->concept);
+    }
+
+    // Sort the auxiliary array using the collator for locale-aware, case-insensitive sorting.
+    core_collator::asort($sortkeys, core_collator::SORT_STRING);
+
+    // Reorder the original array based on the sorted keys.
+    $sortedentries = [];
+    foreach (array_keys($sortkeys) as $key) {
+        $sortedentries[$key] = $filteredentries[$key];
+    }
+    $filteredentries = $sortedentries;
 
     // Size of the overall array.
     $count = count($entries);
 
     // Now applying limit.
-    if (isset($limit)) {
-        if (isset($from)) {
-            $entries = array_slice($filteredentries, $from, $limit);
-        } else {
-            $entries = array_slice($filteredentries);
-        }
+    $from = $from ?? 0;
+    if ($limit > 0) {
+        $entries = array_slice($filteredentries, $from, $limit);
+    } else if ($from > 0) {
+        $entries = array_slice($filteredentries, $from);
     } else {
         $entries = $filteredentries;
     }
@@ -3920,14 +3973,21 @@ function glossary_get_entries_by_search($glossary, $context, $query, $fullsearch
         $params['myid'] = $USER->id;
     }
 
+    $sortbyconcept = true;
     if ($order == 'CREATION') {
+        $sortbyconcept = false;
         $sqlorderby = "ORDER BY ge.timecreated $sort";
     } else if ($order == 'UPDATE') {
+        $sortbyconcept = false;
         $sqlorderby = "ORDER BY ge.timemodified $sort";
     } else {
-        $sqlorderby = "ORDER BY ge.concept $sort";
+        // Sort by ID at DB level and perform locale-aware concept sorting below.
+        $sqlorderby = "ORDER BY ge.id ASC";
     }
-    $sqlorderby .= " , ge.id ASC"; // Sort on ID to avoid random ordering when entries share an ordering value.
+    // Sort on ID to avoid random ordering when entries share an ordering value (only add if not already sorting by ID).
+    if ($sortbyconcept === false) {
+        $sqlorderby .= " , ge.id ASC";
+    }
 
     $sqlwhere = "WHERE ($searchcond) $approvedsql";
 
@@ -3935,7 +3995,38 @@ function glossary_get_entries_by_search($glossary, $context, $query, $fullsearch
     $count = $DB->count_records_sql("SELECT COUNT(DISTINCT(ge.id)) $sqlfrom $sqlwhere", $params);
 
     $query = "$sqlwrapheader $sqlselect $sqlfrom $sqlwhere $sqlwrapfooter $sqlorderby";
-    $entries = $DB->get_records_sql($query, $params, $from, $limit);
+
+    if ($sortbyconcept) {
+        // Load all matching entries, apply locale-aware concept sorting, and only then paginate.
+        $entries = $DB->get_records_sql($query, $params);
+
+        $sortkeys = [];
+        foreach ($entries as $key => $entry) {
+            // Normalize concept values first so ordering is consistently case-insensitive across DBs/locales.
+            $sortkeys[$key] = core_text::strtolower(format_string($entry->concept));
+        }
+
+        core_collator::asort($sortkeys, core_collator::SORT_STRING);
+
+        if (strcasecmp($sort, 'DESC') === 0) {
+            $sortkeys = array_reverse($sortkeys, true);
+        }
+
+        $sortedentries = [];
+        foreach (array_keys($sortkeys) as $key) {
+            $sortedentries[$key] = $entries[$key];
+        }
+        $entries = $sortedentries;
+
+        $from = $from ?? 0;
+        if ($limit > 0) {
+            $entries = array_slice($entries, $from, $limit);
+        } else if ($from > 0) {
+            $entries = array_slice($entries, $from);
+        }
+    } else {
+        $entries = $DB->get_records_sql($query, $params, $from, $limit);
+    }
 
     return array($entries, $count);
 }
@@ -3994,21 +4085,31 @@ function glossary_get_entries_by_term($glossary, $context, $term, $from, $limit,
     $entries = $filteredentries;
     // Check whether concept or alias match the term.
 
-    // Now sort the array in regard to the current language.
-    usort($filteredentries, function($a, $b) {
-        return format_string($a->concept) <=> format_string($b->concept);
-    });
+    // Build an auxiliary array mapping keys to formatted concepts for locale-aware sorting.
+    $sortkeys = [];
+    foreach ($filteredentries as $key => $entry) {
+        $sortkeys[$key] = format_string($entry->concept);
+    }
+
+    // Sort the auxiliary array using the collator for locale-aware, case-insensitive sorting.
+    core_collator::asort($sortkeys, core_collator::SORT_STRING);
+
+    // Reorder the original array based on the sorted keys.
+    $sortedentries = [];
+    foreach (array_keys($sortkeys) as $key) {
+        $sortedentries[$key] = $filteredentries[$key];
+    }
+    $filteredentries = $sortedentries;
 
     // Size of the overall array.
     $count = count($entries);
 
     // Now applying limit.
-    if (isset($limit)) {
-        if (isset($from)) {
-            $entries = array_slice($filteredentries, $from, $limit);
-        } else {
-            $entries = array_slice($filteredentries);
-        }
+    $from = $from ?? 0;
+    if ($limit > 0) {
+        $entries = array_slice($filteredentries, $from, $limit);
+    } else if ($from > 0) {
+        $entries = array_slice($filteredentries, $from);
     } else {
         $entries = $filteredentries;
     }
@@ -4050,15 +4151,18 @@ function glossary_get_entries_to_approve($glossary, $context, $letter, $order, $
     if ($letter != 'ALL' && $letter != 'SPECIAL' && core_text::strlen($letter)) {
         // Build a new array with the filtered entries.
         foreach ($entries as $key => $entry) {
-            if (strtoupper(substr(format_string($entry->concept), 0, 1)) === strtoupper($letter)) {
+            $prefix = core_text::substr(format_string($entry->concept), 0, core_text::strlen($letter));
+            if (core_text::strtoupper($prefix) === core_text::strtoupper($letter)) {
                 // Add it when starting with the correct letter.
                 $filteredentries[$key] = $entry;
             }
         }
     } else if ($letter == 'SPECIAL') {
         // Build a new array with the filtered entries.
+        $alphabet = explode(',', core_text::strtoupper(get_string('alphabet', 'langconfig')));
         foreach ($entries as $key => $entry) {
-            if (!ctype_alpha(substr(format_string($entry->concept), 0, 1))) {
+            $firstchar = core_text::strtoupper(core_text::substr(format_string($entry->concept), 0, 1));
+            if (!in_array($firstchar, $alphabet, true)) {
                 // Add it when starting with a non-letter character.
                 $filteredentries[$key] = $entry;
             }
@@ -4068,7 +4172,6 @@ function glossary_get_entries_to_approve($glossary, $context, $letter, $order, $
         $filteredentries = $entries;
     }
 
-    // Now sort the array in regard to the current language.
     if ($order == 'CREATION') {
         if (strcasecmp($sort, 'DESC') === 0) {
             usort($filteredentries, function($a, $b) {
@@ -4090,26 +4193,34 @@ function glossary_get_entries_to_approve($glossary, $context, $letter, $order, $
             });
         }
     } else {
-        // This means CONCEPT.
+        // Build an auxiliary array mapping keys to formatted concepts for locale-aware sorting.
+        $sortkeys = [];
+        foreach ($filteredentries as $key => $entry) {
+            $sortkeys[$key] = format_string($entry->concept);
+        }
+
+        // Sort the auxiliary array using the collator for locale-aware, case-insensitive sorting.
+        core_collator::asort($sortkeys, core_collator::SORT_STRING);
+
+        // Reorder the original array based on the sorted keys.
+        $sortedentries = [];
+        foreach (array_keys($sortkeys) as $key) {
+            $sortedentries[$key] = $filteredentries[$key];
+        }
+        $filteredentries = $sortedentries;
+
         if (strcasecmp($sort, 'DESC') === 0) {
-            usort($filteredentries, function($a, $b) {
-                return format_string($b->concept) <=> format_string($a->concept);
-            });
-        } else {
-            usort($filteredentries, function($a, $b) {
-                return format_string($a->concept) <=> format_string($b->concept);
-            });
+            $filteredentries = array_reverse($filteredentries);
         }
     }
 
     // Now applying limit.
-    if (isset($limit)) {
-        $count = count($filteredentries);
-        if (isset($from)) {
-            $filteredentries = array_slice($filteredentries, $from, $limit);
-        } else {
-            $filteredentries = array_slice($filteredentries, 0, $limit);
-        }
+    $count = count($filteredentries);
+    $from = $from ?? 0;
+    if ($limit > 0) {
+        $filteredentries = array_slice($filteredentries, $from, $limit);
+    } else if ($from > 0) {
+        $filteredentries = array_slice($filteredentries, $from);
     }
 
     return [$filteredentries, $count];

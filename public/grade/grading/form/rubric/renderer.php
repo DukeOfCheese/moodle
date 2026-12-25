@@ -419,14 +419,15 @@ class gradingform_rubric_renderer extends plugin_renderer_base {
         $rubrictemplate .= $rubrictable;
         if ($mode == gradingform_rubric_controller::DISPLAY_EDIT_FULL) {
             $value = get_string('addcriterion', 'gradingform_rubric');
-            $criteriainputparams = array(
+            $criteriainputparams = [
                 'type' => 'submit',
                 'name' => '{NAME}[criteria][addcriterion]',
                 'id' => '{NAME}-criteria-addcriterion',
+                'class' => 'btn btn-secondary',
                 'value' => $value
-            );
+            ];
             $input = html_writer::empty_tag('input', $criteriainputparams);
-            $rubrictemplate .= html_writer::tag('div', $input, array('class' => 'addcriterion btn btn-secondary'));
+            $rubrictemplate .= html_writer::tag('div', $input, ['class' => 'addcriterion my-2']);
         }
         $rubrictemplate .= $this->rubric_edit_options($mode, $options);
         $rubrictemplate .= html_writer::end_tag('div');
@@ -616,10 +617,16 @@ class gradingform_rubric_renderer extends plugin_renderer_base {
             $showdescription = $options['showdescriptionstudent'];
         }
         $output = '';
-        if ($showdescription) {
+        if ($showdescription && $idx === 0) {
             $output .= $this->box($instance->get_controller()->get_formatted_description(), 'gradingform_rubric-description');
         }
-        $output .= $this->display_rubric($criteria, $options, $mode, 'rubric'.$idx, $values);
+
+        $raterid = $instance->get_data('raterid');
+        if ($raterid && $label = $instance->get_controller()->get_rater_label($raterid)) {
+            $output .= $this->box($label);
+        }
+
+        $output .= $this->display_rubric($criteria, $options, $mode, 'rubric' . $idx, $values);
         return $output;
     }
 

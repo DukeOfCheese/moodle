@@ -182,6 +182,7 @@ class global_navigation extends navigation_node {
         // - courses: Additional courses are added here.
         // - users: Other users information loaded here.
         $this->rootnodes = [];
+        $homeenabled = !empty($CFG->enablemyhome);
         $defaulthomepage = get_home_page();
         if ($defaulthomepage == HOMEPAGE_SITE) {
             // The home element should be my moodle because the root element is the site.
@@ -199,7 +200,7 @@ class global_navigation extends navigation_node {
                     $this->rootnodes['home']->showinflatnavigation = true;
                 }
             }
-        } else {
+        } else if ($homeenabled) {
             // The home element should be the site because the root node is my moodle.
             $this->rootnodes['home'] = $this->add(
                 get_string('sitehome'),
@@ -227,18 +228,21 @@ class global_navigation extends navigation_node {
             null,
             'currentcourse',
         );
-        $this->rootnodes['mycourses'] = $this->add(
-            get_string('mycourses'),
-            new url('/my/courses.php'),
-            self::TYPE_ROOTNODE,
-            null,
-            'mycourses',
-            new pix_icon('i/course', ''),
-        );
-        // We do not need to show this node in the breadcrumbs if the default homepage is mycourses.
-        // It will be automatically handled by the breadcrumb generator.
-        if ($defaulthomepage == HOMEPAGE_MYCOURSES) {
-            $this->rootnodes['mycourses']->mainnavonly = true;
+        // Only add mycourses node if it's enabled.
+        if (!empty($CFG->enablemycourses)) {
+            $this->rootnodes['mycourses'] = $this->add(
+                get_string('mycourses'),
+                new url('/my/courses.php'),
+                self::TYPE_ROOTNODE,
+                null,
+                'mycourses',
+                new pix_icon('i/course', ''),
+            );
+            // We do not need to show this node in the breadcrumbs if the default homepage is mycourses.
+            // It will be automatically handled by the breadcrumb generator.
+            if ($defaulthomepage == HOMEPAGE_MYCOURSES) {
+                $this->rootnodes['mycourses']->mainnavonly = true;
+            }
         }
 
         $this->rootnodes['courses'] = $this->add(
@@ -268,8 +272,10 @@ class global_navigation extends navigation_node {
 
         $this->rootnodes['currentcourse']->mainnavonly = true;
         if ($enrolledinanycourse) {
-            $this->rootnodes['mycourses']->isexpandable = true;
-            $this->rootnodes['mycourses']->showinflatnavigation = true;
+            if (!empty($CFG->enablemycourses)) {
+                $this->rootnodes['mycourses']->isexpandable = true;
+                $this->rootnodes['mycourses']->showinflatnavigation = true;
+            }
             if ($CFG->navshowallcourses) {
                 // When we show all courses we need to show both the my courses and the regular courses branch.
                 $this->rootnodes['courses']->isexpandable = true;
@@ -277,7 +283,9 @@ class global_navigation extends navigation_node {
         } else {
             $this->rootnodes['courses']->isexpandable = true;
         }
-        $this->rootnodes['mycourses']->forceopen = true;
+        if (!empty($CFG->enablemycourses)) {
+            $this->rootnodes['mycourses']->forceopen = true;
+        }
 
         $canviewcourseprofile = true;
 
@@ -1027,6 +1035,7 @@ class global_navigation extends navigation_node {
             unset($sections[$key]->summary);
             $sections[$key]->hasactivites = false;
             if (!array_key_exists($section->sectionnum, $modinfo->sections)) {
+                // It may be because the section is not available for the user.
                 continue;
             }
             foreach ($section->get_sequence_cm_infos() as $cm) {
@@ -1083,6 +1092,7 @@ class global_navigation extends navigation_node {
         global $CFG, $DB, $USER, $SITE;
         require_once($CFG->dirroot . '/course/lib.php');
 
+        $format = course_get_format($course->id);
         [$sections, $activities] = $this->generate_sections_and_activities($course);
 
         $navigationsections = [];
@@ -1093,7 +1103,7 @@ class global_navigation extends navigation_node {
             }
 
             if (
-                !$section->uservisible
+                !$format->is_section_visible($section)
                 || (
                     !$this->showemptysections
                     && !$section->hasactivites
@@ -1213,11 +1223,15 @@ class global_navigation extends navigation_node {
             return $activitynodes;
         }
 
+        $format = course_get_format($section->course);
         foreach ($section->get_sequence_cm_infos() as $cm) {
             $activitydata = $activitiesdata[$cm->id];
 
             // If activity is a delegated section, load a section node instead of the activity one.
             if ($activitydata->delegatedsection) {
+                if (!$format->is_section_visible($activitydata->delegatedsection)) {
+                    continue;
+                }
                 $activitynodes[$activitydata->id] = $this->load_section_navigation(
                     parentnode: $sectionnode,
                     section: $activitydata->delegatedsection,
@@ -1495,11 +1509,14 @@ class global_navigation extends navigation_node {
             require_once($CFG->dirroot . '/user/lib.php');
             if ($this->page->context->contextlevel == CONTEXT_USER && !has_capability('moodle/user:viewdetails', $usercontext)) {
                 $viewprofile = false;
-            } else if ($this->page->context->contextlevel != CONTEXT_USER && !user_can_view_profile($user, $course, $usercontext)) {
+            } else if (
+                $this->page->context->contextlevel != CONTEXT_USER &&
+                !\core\user::can_view_profile($user, $course, $usercontext)
+            ) {
                 $viewprofile = false;
             }
             if (!$viewprofile) {
-                $viewprofile = user_can_view_profile($user, null, $usercontext);
+                $viewprofile = \core\user::can_view_profile($user, null, $usercontext);
             }
         }
 
@@ -1595,7 +1612,7 @@ class global_navigation extends navigation_node {
                 require_once($CFG->dirroot . '/user/lib.php');
                 // Set the grades node to link to the "Grades" page.
                 if ($course->id == SITEID) {
-                    $url = user_mygrades_url($user->id, $course->id);
+                    $url = \core\user::mygrades_url($user->id, $course->id);
                 } else { // Otherwise we are in a course and should redirect to the user grade report (Activity report version).
                     $url = new url('/course/user.php', ['mode' => 'grade', 'id' => $course->id, 'user' => $user->id]);
                 }
@@ -1773,7 +1790,10 @@ class global_navigation extends navigation_node {
         $coursename = empty($CFG->navshowfullcoursenames) ? $shortname : $fullname;
 
         if ($coursetype == self::COURSE_CURRENT) {
-            if ($coursenode = $this->rootnodes['mycourses']->find($course->id, self::TYPE_COURSE)) {
+            if (
+                !empty($CFG->enablemycourses) &&
+                ($coursenode = $this->rootnodes['mycourses']->find($course->id, self::TYPE_COURSE))
+            ) {
                 return $coursenode;
             } else {
                 $coursetype = self::COURSE_OTHER;
@@ -1792,7 +1812,7 @@ class global_navigation extends navigation_node {
             $parent = $this->rootnodes['currentcourse'];
             $url = new url('/course/view.php', ['id' => $course->id]);
             $canexpandcourse = $this->can_expand_course($course);
-        } else if ($coursetype == self::COURSE_MY && !$forcegeneric) {
+        } else if ($coursetype == self::COURSE_MY && !$forcegeneric && !empty($CFG->enablemycourses)) {
             // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedIf
             if (
                 !empty($CFG->navshowmycoursecategories)
@@ -2033,6 +2053,15 @@ class global_navigation extends navigation_node {
             );
         }
 
+        if ($navoptions->learningoutcomes) {
+            $coursenode->add(
+                text: get_string('learningoutcomes', 'core_course'),
+                action: new url('/course/learningoutcomes.php', ['id' => $course->id]),
+                type: self::TYPE_SETTING,
+                key: 'learningoutcomes',
+            );
+        }
+
         return true;
     }
     /**
@@ -2237,8 +2266,9 @@ class global_navigation extends navigation_node {
         if (!$this->initialised) {
             $this->initialise();
         }
-        if ($type == self::TYPE_ROOTNODE && array_key_exists($key, $this->rootnodes)) {
-            return $this->rootnodes[$key];
+        $keyindex = $key ?? '';
+        if ($type == self::TYPE_ROOTNODE && isset($this->rootnodes[$keyindex])) {
+            return $this->rootnodes[$keyindex];
         }
         return parent::find($key, $type);
     }
@@ -2248,6 +2278,11 @@ class global_navigation extends navigation_node {
      */
     protected function load_courses_enrolled() {
         global $CFG;
+
+        // Don't load courses if My Courses is disabled.
+        if (empty($CFG->enablemycourses)) {
+            return;
+        }
 
         $limit = (int) $CFG->navcourselimit;
 

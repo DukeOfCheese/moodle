@@ -779,14 +779,22 @@ class qtype_calculated extends question_type {
                     ? 'decimals'
                     : 'significantfigures'), 'qtype_calculated', $i);
             }
-            $menu1 = html_writer::label(get_string('lengthoption', 'qtype_calculated'),
-                'menucalclength', false, ['class' => 'accesshide']);
+            $menu1 = html_writer::label(
+                get_string('lengthoption', 'qtype_calculated'),
+                'menucalclength',
+                false,
+                ['class' => 'visually-hidden']
+            );
             $menu1 .= html_writer::select($lengthoptions, 'calclength[]', $regs[4], null, ['class' => 'form-select']);
 
             $options = ['uniform' => get_string('uniformbit', 'qtype_calculated'),
                 'loguniform' => get_string('loguniformbit', 'qtype_calculated')];
-            $menu2 = html_writer::label(get_string('distributionoption', 'qtype_calculated'),
-                'menucalcdistribution', false, ['class' => 'accesshide']);
+            $menu2 = html_writer::label(
+                get_string('distributionoption', 'qtype_calculated'),
+                'menucalcdistribution',
+                false,
+                ['class' => 'visually-hidden']
+            );
             $menu2 .= html_writer::select($options, 'calcdistribution[]', $regs[1], null, ['class' => 'form-select']);
             return '<input type="submit" class="btn btn-secondary" onclick="'
                 . "getElementById('addform').regenerateddefid.value='{$defid}'; return true;"
@@ -1511,15 +1519,28 @@ class qtype_calculated extends question_type {
                 FROM {question_dataset_definitions} a, {question_datasets} b
                WHERE a.id = b.datasetdefinition AND a.type = '1' AND b.question = ? AND " . $DB->sql_equal('a.name', '?');
             $currentdatasetdef = $DB->get_record_sql($sql, [$form->id, $name]);
-            if (!$currentdatasetdef) {
+            if ($currentdatasetdef) {
+                // At least a record set already exists for this question.
+                $currentdatasetdef->hasitems = $DB->record_exists(
+                    'question_dataset_items',
+                    ['definition' => $currentdatasetdef->id]
+                );
+            } else {
+                // There exist no record set yet for this question. At least one has to be built.
                 $currentdatasetdef = new stdClass();
+                $currentdatasetdef->hasitems = false;
                 $currentdatasetdef->type = '0';
             }
             $key = "{$type}-0-{$name}";
-            if ($currentdatasetdef->type == $type
-                    && $currentdatasetdef->category == 0) {
+            if (
+                $currentdatasetdef->type == $type
+                && $currentdatasetdef->category == 0
+                && $currentdatasetdef->hasitems
+            ) {
+                // At least one record set exists.
                 $options[$key] = get_string($prefix."keptlocal{$type}", $langfile);
             } else {
+                // No record set exists yet.
                 $options[$key] = get_string($prefix."newlocal{$type}", $langfile);
             }
         }
@@ -1822,7 +1843,7 @@ class qtype_calculated extends question_type {
             get_string('didnotmatchanyanswer', 'question'), 0);
         }
 
-        $responses[null] = question_possible_response::no_response();
+        $responses[''] = question_possible_response::no_response();
 
         return [$questiondata->id => $responses];
     }

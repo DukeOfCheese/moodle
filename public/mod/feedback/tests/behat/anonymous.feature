@@ -5,12 +5,16 @@ Feature: Anonymous feedback
   I need to be able to allow anonymous feedbacks
 
   Background:
-    Given the following "users" exist:
+    Given the following config values are set as admin:
+      | enablemyhome | 1 |
+    And the following "users" exist:
       | username | firstname | lastname |
       | user1    | Username  | 1        |
       | user2    | Username  | 2        |
       | teacher  | Teacher   | 3        |
       | manager  | Manager   | 4        |
+    And the following config values are set as admin:
+      | enablelinearnav | 0 | format_topics |
     And the following "courses" exist:
       | fullname | shortname |
       | Course 1 | C1        |
@@ -39,7 +43,10 @@ Feature: Anonymous feedback
     And I log out
 
   Scenario: Guests can see anonymous feedback on front page but can not complete
-    When I follow "Site feedback"
+    Given the following config values are set as admin:
+      | forcelogin | 0 |
+    When I am on site homepage
+    And I follow "Site feedback"
     Then I should not see "Answer the questions"
     And I should not see "Preview questions"
 
@@ -85,6 +92,8 @@ Feature: Anonymous feedback
     # And I should not see "multichoice2" # TODO MDL-29303 do not show labels to users who can not edit feedback
     And I show chart data for the "multichoice2" feedback
     And I should see "Do you like our site?"
+    And "Yes" row "Label" column of "chart-output-htmltable" table should contain "Yes"
+    And "Yes" row "Responses" column of "chart-output-htmltable" table should contain "1 (50.00 %)"
     And I should see "1 (50.00 %)" in the "Yes" "table_row"
     And I should see "1 (50.00 %)" in the "No" "table_row"
     And I log out
@@ -102,8 +111,10 @@ Feature: Anonymous feedback
   Scenario: Complete fully anonymous feedback on the front page as a guest
     Given the following config values are set as admin:
       | feedback_allowfullanonymous | 1 |
-    When I follow "Site feedback"
-    And I should not see "Preview questions"
+      | forcelogin | 0 |
+    When I am on site homepage
+    And I follow "Site feedback"
+    Then I should not see "Preview questions"
     And I follow "Answer the questions"
     And I should see "Do you like our site?"
     And I set the following fields to these values:
@@ -116,11 +127,13 @@ Feature: Anonymous feedback
   Scenario: Complete fully anonymous feedback and view analyze on the front page as a guest
     Given the following config values are set as admin:
       | feedback_allowfullanonymous | 1 |
+      | forcelogin | 0 |
     And the following "role capability" exists:
       | role                         | guest |
       | mod/feedback:viewanalysepage | allow |
-    When I follow "Site feedback"
-    And I should not see "Preview questions"
+    When I am on site homepage
+    And I follow "Site feedback"
+    Then I should not see "Preview questions"
     And I follow "Answer the questions"
     And I should see "Do you like our site?"
     And I set the following fields to these values:
@@ -200,12 +213,12 @@ Feature: Anonymous feedback
     And I follow "Response number: 1"
     And I should not see "Username"
     And I should see "Response number: 1 (Anonymous)"
-    And I should not see "Prev"
-    And I follow "Next"
+    And "//a[@aria-label='Previous response' and @aria-disabled='true']" "xpath_element" should exist
+    And I follow "Next response"
     And I should see "Response number: 2 (Anonymous)"
-    And I should see "Prev"
-    And I should not see "Next"
-    And I click on "Back" "link" in the "[role=main]" "css_element"
+    And "//a[@aria-label='Previous response' and not(@aria-disabled='true')]" "xpath_element" should exist
+    And "//a[@aria-label='Next response' and @aria-disabled='true']" "xpath_element" should exist
+    And I click on "Go to all responses" "link" in the "sticky-footer" "region"
     # Delete anonymous response
     And I click on "Delete entry" "link" in the "Response number: 1" "table_row"
     And I press "Yes"

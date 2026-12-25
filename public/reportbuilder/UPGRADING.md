@@ -1,6 +1,97 @@
 # core_reportbuilder (subsystem) Upgrade notes
 
-## 5.2dev
+## 6.0dev
+
+### Changed
+
+- When using the `date` filter type with the range operator, both `to` and `from` dates are always inclusive
+
+  For more information see [MDL-89542](https://tracker.moodle.org/browse/MDL-89542)
+
+### Removed
+
+- The implementation of the following deprecated column formatter methods has been removed:
+
+  * `completion::get_days`
+  * `enrolment::enrolment_status`
+  * `enrolment::enrolment_values`
+
+  For more information see [MDL-82516](https://tracker.moodle.org/browse/MDL-82516)
+- The implementation of the following deprecated schedule helper methods has been removed:
+
+  * `create_schedule`
+  * `get_report_empty_options`
+  * `get_schedule_report_count`
+  * `send_schedule_message`
+
+  For more information see [MDL-84439](https://tracker.moodle.org/browse/MDL-84439)
+- The implementation of the following deprecated filter manager helper methods has been removed:
+
+  * `get_all_for_user`
+  * `merge`
+  * `reset_all`
+  * `reset_single`
+
+  For more information see [MDL-84711](https://tracker.moodle.org/browse/MDL-84711)
+- The implementation of the deprecated renderer `render_new_report_button` method has been removed
+
+  For more information see [MDL-84712](https://tracker.moodle.org/browse/MDL-84712)
+- Support for deprecated table names in the following report entities has been removed:
+
+  * `completion` entity `course_completion` table (use `course_completions` table instead)
+  * `file` entity `context` table
+  * `instance` (tag) entity `context` table
+
+  For more information see [MDL-84713](https://tracker.moodle.org/browse/MDL-84713)
+- The `public/reportbuilder/tests/helpers.php` file, containing aliased `core_reportbuilder_testcase` class, has been removed. Tests should instead use namespaced `core_reportbuilder\tests\core_reportbuilder_testcase` class
+
+  For more information see [MDL-84716](https://tracker.moodle.org/browse/MDL-84716)
+
+### Fixed
+
+- Report entity implementations of `get_deprecated_tables` can now return both lists: `['t1', 't2']`, and associative arrays: `['t3' => 't1']` within the same return structure to indicate deprecated tables and optional replacements
+
+  For more information see [MDL-89923](https://tracker.moodle.org/browse/MDL-89923)
+
+## 5.3
+
+### Added
+
+- There are three new date-related aggregation types for `TYPE_TIMESTAMP` columns: `week`, `month` and `year`. An abstract `datebase` aggregation class, upon which all date-related types should extend has also been created
+
+  For more information see [MDL-84635](https://tracker.moodle.org/browse/MDL-84635)
+- The report `join` trait contains new `prepend_join[s]` methods, which are called from the base entity to ensure entity joins are automatically prepended to all entity columns, filters and conditions
+
+  Entity implementations no longer have to manually add boilerplace to add the same joins to their own columns, filters and conditions
+
+  For more information see [MDL-87405](https://tracker.moodle.org/browse/MDL-87405)
+- New `add_header_attributes(...)` method on column class instances for defining additional header attributes for the column when rendered in a report
+
+  For more information see [MDL-89384](https://tracker.moodle.org/browse/MDL-89384)
+
+### Changed
+
+- The default column `sortable` property is now true; for columns that were previously non-sortable by virtue of omitting a call to `->set_is_sortable(...)` they should now call this method passing false argument
+
+  Entity boilerplate that called the aforementioned method passing true argument can now be removed
+
+  For more information see [MDL-87404](https://tracker.moodle.org/browse/MDL-87404)
+- New method of the base report class for setting complex SQL as the main report table, `set_main_table_sql()`
+
+  The `$tablealias` parameter of the existing `set_main_table()` method in the same class is now mandatory
+
+  For more information see [MDL-88397](https://tracker.moodle.org/browse/MDL-88397)
+- The `add_fields()` method of the report class now accepts union type parameter of string or array of strings to define the column fields
+
+  For more information see [MDL-89004](https://tracker.moodle.org/browse/MDL-89004)
+
+### Deprecated
+
+- The base report `get_main_table()` method has been deprecated, calling code should instead call `get_main_table_sql()`
+
+  For more information see [MDL-88397](https://tracker.moodle.org/browse/MDL-88397)
+
+## 5.2
 
 ### Added
 
@@ -27,6 +118,12 @@
 - The order in which `$entitynames` are passed to the datasource `add_all_from_entities()` method is now observed, taking precedence over the order in which they were already added to the report
 
   For more information see [MDL-87263](https://tracker.moodle.org/browse/MDL-87263)
+- The following methods now support both string or entity instance types for parameters referring to entities by name, which prevents lookups of instances which most report sources will already have:
+
+  * `add_all_from_[entity|entities]()`
+  * `add_[columns|filters|conditions]_from_entity()`
+
+  For more information see [MDL-87451](https://tracker.moodle.org/browse/MDL-87451)
 
 ### Deprecated
 
@@ -46,7 +143,11 @@
 
 ### Removed
 
-- - The `\core_reportbuilder\local\helpers\audience::get_all_audiences_menu_types()` has been removed from `public/reportbuilder/classes/local/helpers/audience.php`. - The `\core_reportbuilder\local\entities\base::get_default_table_aliases()` has been removed from `public/reportbuilder/classes/local/entities/base.php`. - The `\core_reportbuilder\local\helpers\report::get_available_columns()` has been removed from `public/reportbuilder/classes/local/helpers/report.php`.
+- The following deprecated report helper methods have been removed:
+  - `audience::get_all_audiences_menu_types()`
+  - `report::get_available_columns()`
+
+  The stub `get_default_table_aliases()` method of the base entity class has also been removed as it hasn't been supported for some time
 
   For more information see [MDL-87425](https://tracker.moodle.org/browse/MDL-87425)
 

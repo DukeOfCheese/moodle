@@ -26,10 +26,10 @@ use customfield_number\provider_base;
  * Tests for the number of activities
  *
  * @package    customfield_number
- * @covers     \customfield_number\local\numberproviders\nofactivities
  * @copyright  2024 Ilya Tregubov <ilya.tregubov@proton.me>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\customfield_number\local\numberproviders\nofactivities::class)]
 final class nofactivities_test extends advanced_testcase {
 
     /**
@@ -108,7 +108,7 @@ final class nofactivities_test extends advanced_testcase {
         $this->assertEquals(3.0000, $course1customfield);
 
         // Now, run the course module deletion adhoc task.
-        \phpunit_util::run_all_adhoc_tasks();
+        \core\test\phpunit\phpunit_util::run_all_adhoc_tasks();
         $providers[0]->recalculate((int)$course1->id);
         $course1customfield = $DB->get_field('customfield_data', 'decvalue', ['instanceid' => $course1->id]);
         $this->assertEquals(3.0000, $course1customfield);

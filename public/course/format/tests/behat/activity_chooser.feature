@@ -14,10 +14,14 @@ Feature: Display and choose from the available activities in course
     And the following "course enrolments" exist:
       | user    | course | role           |
       | teacher | C      | editingteacher |
-    And the following config values are set as admin:
-      | enablemoodlenet | 0 | tool_moodlenet |
     And I log in as "teacher"
     And I am on "Course" course homepage with editing mode on
+
+  Scenario: Selecting a tab inside the activity chooser does not change the page's URL anchor
+    Given I open the activity chooser
+    And the url should match "/course/view\.php\?id=\d+$"
+    When I click on "Resources" "link" in the "Add an activity or resource" "dialogue"
+    Then the url should match "/course/view\.php\?id=\d+$"
 
   Scenario: The teacher can choose to add an activity from the activity items in the activity chooser
     # Validate the activity chooser is opened in this first scenario.
@@ -62,6 +66,26 @@ Feature: Display and choose from the available activities in course
     And I should see "Resources" in the "help" "core_course > Activity chooser screen"
     And I should see "Gradable" in the "help" "core_course > Activity chooser screen"
     And I should see "No" in the "help" "core_course > Activity chooser screen"
+
+  @accessibility
+  Scenario: The activity chooser dialogue has a valid heading structure
+    Given I open the activity chooser
+    # The title is a semantic h2. Its font size is set by a utility class, which is left out of
+    # the selector here so that the assertion does not depend on presentation.
+    Then "h2.modal-title" "css_element" should exist in the "Add an activity or resource" "dialogue"
+    And the "Add an activity or resource" "dialogue" should meet accessibility standards with "best-practice" extra tests
+    # The summary screen renders the activity name, then the headings which come from the
+    # module's "modulename_help" language string.
+    And I click on "Information about the Assignment activity" "button" in the "Add an activity or resource" "dialogue"
+    And I should see "Key features" in the "Add an activity or resource" "dialogue"
+    And the "Add an activity or resource" "dialogue" should meet accessibility standards with "best-practice" extra tests
+    # The search results screen renders its own heading.
+    And I click on "Back" "button" in the "Add an activity or resource" "dialogue"
+    And I set the field "search" to "Database"
+    And the "Add an activity or resource" "dialogue" should meet accessibility standards with "best-practice" extra tests
+    # As does the "no results" variant of it.
+    And I set the field "search" to "Random search query"
+    And the "Add an activity or resource" "dialogue" should meet accessibility standards with "best-practice" extra tests
 
   Scenario: The teacher use the activity chooser help panel to go to the specific purpose category
     Given I open the activity chooser
@@ -173,7 +197,7 @@ Feature: Display and choose from the available activities in course
     And I should see "1 results found" in the "Add an activity or resource" "dialogue"
     And I should see "Database" in the "Add an activity or resource" "dialogue"
     # Test help.
-    And I set the field "search" to "Define the information each entry should include, such as text, dates, images, or links."
+    And I set the field "search" to "Define the information each entry should include, such as text, dates, images, or links"
     And I should see "1 results found" in the "Add an activity or resource" "dialogue"
     And I should see "Database" in the "Add an activity or resource" "dialogue"
     # Test tip.
@@ -264,6 +288,7 @@ Feature: Display and choose from the available activities in course
     And I press the tab key
     And I press the tab key
     # Confirm right key works
+    And I press the right key
     And I press the right key
     And I press the right key
     And the focused element is "Choice" "menuitem" in the "Add an activity or resource" "dialogue"

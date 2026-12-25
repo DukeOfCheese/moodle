@@ -5,8 +5,11 @@
             "editor"
         ],
         "aiprovider": [
+            "anthropic",
+            "awsbedrock",
             "azureai",
             "deepseek",
+            "gemini",
             "ollama",
             "openai"
         ],
@@ -238,7 +241,7 @@
             "rubric"
         ],
         "h5plib": [
-            "v127"
+            "v128"
         ],
         "local": [],
         "logstore": [
@@ -394,6 +397,7 @@
             "timelimit"
         ],
         "report": [
+            "aiusage",
             "backups",
             "competency",
             "completion",
@@ -453,8 +457,7 @@
             "modica"
         ],
         "theme": [
-            "boost",
-            "classic"
+            "boost"
         ],
         "tiny": [
             "accessibilitychecker",
@@ -495,7 +498,6 @@
             "mfa",
             "mobile",
             "monitor",
-            "moodlenet",
             "multilangupgrade",
             "oauth2",
             "phpunit",
@@ -611,7 +613,8 @@
         ],
         "h5plib": [
             "v124",
-            "v126"
+            "v126",
+            "v127"
         ],
         "logstore": [
             "legacy"
@@ -666,6 +669,7 @@
             "boxxie",
             "brick",
             "canvas",
+            "classic",
             "clean",
             "formal_white",
             "formfactor",
@@ -700,6 +704,7 @@
             "bloglevelupgrade",
             "health",
             "innodb",
+            "moodlenet",
             "qeupgradehelper",
             "timezoneimport"
         ],

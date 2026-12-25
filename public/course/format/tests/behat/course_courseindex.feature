@@ -61,6 +61,31 @@ Feature: Course index depending on role
     And I should see "Activity sample 1" in the "courseindex-content" "region"
 
   @javascript
+  Scenario: Course title is displayed in the course index heading
+    Given I am on the "C1" "Course" page logged in as "teacher1"
+    And the "multilang" filter is "on"
+    And the "multilang" filter applies to "content and headings"
+    And I navigate to "Settings" in current page administration
+    And I set the field "Course full name" to "<span lang=\"en\" class=\"multilang\">My course</span><span lang=\"es\" class=\"multilang\">Mi curso</span>"
+    And I press "Save and display"
+    # Course title should be displayed in the course index heading.
+    And "My course" "heading" should exist in the "theme_boost-drawers-courseindex" "region"
+    And I click on "Activity sample 1" "link" in the "#courseindex" "css_element"
+    And I should not see "Activity sample 2" in the "region-main" "region"
+    # Check course title link goes to the course main page.
+    When I click on "My course" "link" in the "theme_boost-drawers-courseindex" "region"
+    Then I should see "Activity sample 2" in the "region-main" "region"
+
+  @javascript @accessibility
+  Scenario: Course index drawer meets accessibility standards
+    Given I am on the "C1" "Course" page logged in as "teacher1"
+    Then "Course 1" "heading" should exist in the "theme_boost-drawers-courseindex" "region"
+    And "Course index" "navigation" should exist
+    # cat.semantics is the narrowest tag carrying landmark-unique and heading-order
+    # without pulling in the best-practice region rule (tagged cat.keyboard).
+    And the page should meet accessibility standards with "cat.semantics" extra tests
+
+  @javascript
   Scenario: Course index as a teacher
     Given I log in as "teacher1"
     When I am on "Course 1" course homepage
@@ -76,8 +101,7 @@ Feature: Course index depending on role
     Given I log in as "admin"
     And I am on "Course 1" course homepage with editing mode on
     And I hide section "2"
-    And I open "Activity sample 3" actions menu
-    And I choose "Hide" in the open action menu
+    And I set the "Activity sample 3" activity visibility to "Hide on course page"
     And I log out
     And I log in as "teacher1"
     When I am on "Course 1" course homepage
@@ -93,8 +117,7 @@ Feature: Course index depending on role
     Given I log in as "admin"
     And I am on "Course 1" course homepage with editing mode on
     And I hide section "2"
-    And I open "Activity sample 3" actions menu
-    And I choose "Hide" in the open action menu
+    And I set the "Activity sample 3" activity visibility to "Hide on course page"
     And I log out
     And I log in as "student1"
     When I am on "Course 1" course homepage
@@ -128,6 +151,25 @@ Feature: Course index depending on role
     And I should not see "Highlighted" in the "#courseindex-content [data-for='section'][data-number='2']" "css_element"
 
   @javascript
+  Scenario: Clicking a section name in the course index opens the section
+    Given I am on the "Course 1" course page logged in as teacher1
+    When I click on "Section 2" "link" in the "courseindex-content" "region"
+    Then the url should match "(section\.php|#section-2)"
+    And I should see "Activity sample 2" in the "courseindex-content" "region"
+
+  @javascript
+  Scenario: Course index shows the icon of every activity
+    Given the following "activities" exist:
+      | activity | name           | intro     | course | idnumber | section |
+      | label    | Text and media | Some text | C1     | label1   | 1       |
+    When I am on the "Course 1" course page logged in as teacher1
+    And I should see "Text and media" in the "courseindex-content" "region"
+    And I wait until the page is ready
+    # The activities with a view page, and the ones without it, get the design system icon.
+    Then "Activity sample 1" "core_courseformat > Course index activity icon" should exist
+    And "Text and media" "core_courseformat > Course index activity icon" should exist
+
+  @javascript
   Scenario: Course index toggling
     Given the following "activities" exist:
       | activity | name                         | course | idnumber | section |
@@ -150,8 +192,13 @@ Feature: Course index depending on role
     And I should see "Activity sample 2" in the "courseindex-content" "region"
     And I should see "Section 3" in the "courseindex-content" "region"
     And I should see "Activity sample 3" in the "courseindex-content" "region"
-    # Expand section 1 via section name.
+    # Clicking the section name does not expand the section.
     And I click on "Section 1" "link" in the "courseindex-content" "region"
+    And I should see "Section 1" in the "courseindex-content" "region"
+    And I should not see "Activity sample 1" in the "courseindex-content" "region"
+    And I should not see "Second activity in section 1" in the "courseindex-content" "region"
+    # Expand section 1 via chevron.
+    And I click on "Expand" "link" in the ".courseindex-section[data-number='1']" "css_element"
     And I should see "Section 1" in the "courseindex-content" "region"
     And I should see "Activity sample 1" in the "courseindex-content" "region"
     And I should see "Second activity in section 1" in the "courseindex-content" "region"
@@ -198,9 +245,8 @@ Feature: Course index depending on role
     And I should see "Section 3" in the "courseindex-content" "region"
     And I should see "Activity sample 3" in the "courseindex-content" "region"
     # Collapse all sections
-    And I click on "Course index options" "button" in the "#courseindexdrawercontrols" "css_element"
+    And I click on "Collapse all" "button" in the "courseindexdrawercontrols" "region"
     And the page should meet accessibility standards
-    And I click on "Collapse all" "link" in the "#courseindexdrawercontrols" "css_element"
     And I should see "Section 1" in the "courseindex-content" "region"
     And I should not see "Activity sample 1" in the "courseindex-content" "region"
     And I should see "Section 2" in the "courseindex-content" "region"
@@ -208,14 +254,71 @@ Feature: Course index depending on role
     And I should see "Section 3" in the "courseindex-content" "region"
     And I should not see "Activity sample 3" in the "courseindex-content" "region"
     # Expand all sections
-    And I click on "Course index options" "button" in the "#courseindexdrawercontrols" "css_element"
-    And I click on "Expand all" "link" in the "#courseindexdrawercontrols" "css_element"
+    And I click on "Expand all" "button" in the "courseindexdrawercontrols" "region"
     And I should see "Section 1" in the "courseindex-content" "region"
     And I should see "Activity sample 1" in the "courseindex-content" "region"
     And I should see "Section 2" in the "courseindex-content" "region"
     And I should see "Activity sample 2" in the "courseindex-content" "region"
     And I should see "Section 3" in the "courseindex-content" "region"
     And I should see "Activity sample 3" in the "courseindex-content" "region"
+    # Mixed state with only section 1 collapsed so toggle should still show "Collapse all".
+    And I click on "Collapse" "link" in the ".courseindex-section[data-number='1']" "css_element"
+    And I should not see "Activity sample 1" in the "courseindex-content" "region"
+    And I should see "Activity sample 2" in the "courseindex-content" "region"
+    And I should see "Activity sample 3" in the "courseindex-content" "region"
+    And I should see "Collapse all" in the "courseindexdrawercontrols" "region"
+    And I should not see "Expand all" in the "courseindexdrawercontrols" "region"
+
+  @javascript
+  Scenario: Adding a section updates the toggle button state
+    Given I am on the "Course 1" course page logged in as teacher1
+    And I turn editing mode on
+    And I click on "Collapse all" "button" in the "courseindexdrawercontrols" "region"
+    # New section is expanded by default so toggle switches back to "Collapse all".
+    When I click on "Add section" "link" in the "course-addsection" "region"
+    Then I should see "New section" in the "courseindex-content" "region"
+    And I should see "Collapse all" in the "courseindexdrawercontrols" "region"
+    But I should not see "Expand all" in the "courseindexdrawercontrols" "region"
+
+  @javascript
+  Scenario: Deleting a section updates the toggle button state
+    Given I am on the "Course 1" course page logged in as teacher1
+    And I turn editing mode on
+    And I click on "Collapse all" "button" in the "courseindexdrawercontrols" "region"
+    # Expand section 4 to create a mixed state.
+    And I click on "Expand" "link" in the ".courseindex-section[data-number='4']" "css_element"
+    # Delete the only expanded section so the toggle should revert to "Expand all".
+    When I delete section "4"
+    And I click on "Delete" "button" in the "Delete section?" "dialogue"
+    Then I should see "Expand all" in the "courseindexdrawercontrols" "region"
+    But I should not see "Collapse all" in the "courseindexdrawercontrols" "region"
+
+  @javascript
+  Scenario: Expanding a newly added section does not expand a different section
+    # A section created after a delete can end up with the same position as an earlier
+    # section whose own position shifted down, so its collapsible element must not be confused
+    # with that other section's.
+    Given the following "activities" exist:
+      | activity | name              | course | idnumber | section |
+      | page     | Activity sample 4 | C1     | sample4  | 4       |
+    And I am on the "Course 1" course page logged in as teacher1
+    And I turn editing mode on
+    And I click on "Collapse all" "button" in the "courseindexdrawercontrols" "region"
+    When I delete section "2"
+    And I click on "Delete" "button" in the ".modal" "css_element"
+    And I click on "Add section" "link" in the "course-addsection" "region"
+    And I click on "Collapse all" "button" in the "courseindexdrawercontrols" "region"
+    And I click on "Expand" "link" in the ".courseindex-section[data-number='4']" "css_element"
+    Then I should see "New section" in the "courseindex-content" "region"
+    But I should not see "Activity sample 4" in the "courseindex-content" "region"
+
+  @javascript @accessibility
+  Scenario: The course index meets accessibility standards after a section is deleted
+    Given I am on the "Course 1" course page logged in as teacher1
+    And I turn editing mode on
+    When I delete section "2"
+    And I click on "Delete" "button" in the ".modal" "css_element"
+    Then the "#course-index" "css_element" should meet accessibility standards with "best-practice" extra tests
 
   @javascript
   Scenario: Course index section preferences
@@ -375,6 +478,24 @@ Feature: Course index depending on role
     And I should see "Activity sample 5" in the "courseindex-content" "region"
     # Label intro text should be displayed if label name is not set.
     And I should see "Test label 2" in the "courseindex-content" "region"
+
+  @javascript @accessibility
+  Scenario: Hidden course index items remain accessible
+    Given I log in as "teacher1"
+    And I am on "Course 1" course homepage with editing mode on
+    And I hide section "2"
+    And I set the "Activity sample 3" activity visibility to "Hide on course page"
+    And I turn editing mode off
+    # The pages are visited directly rather than by clicking the course index links,
+    # so that the item being checked is not left in its hover state.
+    When I am on "Course 1" course homepage
+    Then the page should meet accessibility standards
+    # Hidden section as the current page.
+    And I am on the "Course 1 > Section 2" "course > section" page
+    And the page should meet accessibility standards
+    # Hidden activity as the current page.
+    And I am on the "sample3" "Activity" page
+    And the page should meet accessibility standards
 
   @javascript
   Scenario: Change the section name inline in section page

@@ -338,6 +338,13 @@ function edit_module_post_actions($moduleinfo, $course) {
             $elname = 'outcome_'.$outcome->id;
 
             if (property_exists($moduleinfo, $elname) and $moduleinfo->$elname) {
+                // No grade item is created for scale-less outcomes.
+                // Store the module association in grade_outcomes_modules instead.
+                if (empty($outcome->scaleid)) {
+                    $outcome->add_outcome_to_module($course->id, $moduleinfo->coursemodule);
+                    continue;
+                }
+
                 // Check if this is a new outcome grade item.
                 $outcomeexists = false;
                 if ($items) {
@@ -381,6 +388,9 @@ function edit_module_post_actions($moduleinfo, $course) {
                         $outcomeitem->update();
                     }
                 }
+            } else if (empty($outcome->scaleid)) {
+                // Scale-less outcome was deselected (or absent from the submitted form).
+                $outcome->remove_outcome_from_module($course->id, $moduleinfo->coursemodule);
             }
         }
     }
@@ -531,23 +541,12 @@ function set_moduleinfo_defaults($moduleinfo) {
     }
 
     $enabledaiactions = [];
-    // Get and check for enabled AI actions in the course placement.
-    $aiactions = aiplacement_courseassist\utils::get_actions_available($PAGE->context, false);
+    // Get and check for enabled AI actions in enabled placements.
+    $aiactions = \core_ai\manager::get_placement_actions_available($PAGE->context, false);
     foreach ($aiactions as $action) {
         $value = 0;
-        $actionname = "action-" . $action['action'];
-        if (!empty($moduleinfo->{$actionname})) {
-            $value = 1;
-        }
-        $enabledaiactions[$action['action']] = $value;
-    }
-
-    // Get and check for enabled AI actions in the editor placement.
-    $aiactions = aiplacement_editor\utils::get_actions_available($PAGE->context, false);
-    foreach ($aiactions as $action) {
-        $value = 0;
-        $actionname = "action-" . $action['action'];
-        if (!empty($moduleinfo->{$actionname})) {
+        $fieldname = \core_ai\manager::get_action_form_field_name($action['action']);
+        if (!empty($moduleinfo->{$fieldname})) {
             $value = 1;
         }
         $enabledaiactions[$action['action']] = $value;
@@ -589,7 +588,7 @@ function can_add_moduleinfo($course, $modulename, $sectionnum) {
     }
 
     if (!course_allowed_module($course, $module->name)) {
-        throw new \moodle_exception('moduledisable');
+        throw new \moodle_exception('moduledisable', 'error', '', $module->name);
     }
 
     return [$module, $context, $sectioninfo];
@@ -640,6 +639,10 @@ function update_moduleinfo($cm, $moduleinfo, $course, $mform = null) {
     if ($mform) {
         $data = $mform->get_data();
     }
+
+    // Pin identity to the capability-checked $cm, not the submitted form data.
+    $moduleinfo->coursemodule = $cm->id;
+    $moduleinfo->modulename = $cm->modname;
 
     // Attempt to include module library before we make any changes to DB.
     include_modulelib($moduleinfo->modulename);
@@ -942,7 +945,13 @@ function get_moduleinfo_data($cm, $course) {
             }
         }
     }
-    return array($cm, $context, $module, $data, $cw);
+
+    // Pre-select checkboxes for scale-less outcomes associated with this module.
+    foreach (grade_outcome::get_outcomes_in_module($cm->id, $course->id) as $oid) {
+        $data->{'outcome_' . $oid} = 1;
+    }
+
+    return [$cm, $context, $module, $data, $cw];
 }
 
 /**

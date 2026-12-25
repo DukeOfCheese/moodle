@@ -24,8 +24,8 @@ use core_ai\aiactions\responses\response_generate_text;
  * @package    core_ai
  * @copyright  2024 Matt Porritt <matt.porritt@moodle.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \core_ai\aiactions\responses\response_generate_text
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_ai\aiactions\responses\response_generate_text::class)]
 final class response_generate_text_test extends \advanced_testcase {
     /**
      * Test get_basename.
@@ -36,7 +36,7 @@ final class response_generate_text_test extends \advanced_testcase {
         );
 
         $this->assertTrue($actionresponse->get_success());
-        $this->assertEquals('generate_text', $actionresponse->get_actionname());
+        $this->assertEquals(\core_ai\aiactions\generate_text::class, $actionresponse->get_actionname());
     }
 
     /**
@@ -74,5 +74,18 @@ final class response_generate_text_test extends \advanced_testcase {
         $this->assertEquals($body['finishreason'], $actionresponse->get_response_data()['finishreason']);
         $this->assertEquals($body['prompttokens'], $actionresponse->get_response_data()['prompttokens']);
         $this->assertEquals($body['completiontokens'], $actionresponse->get_response_data()['completiontokens']);
+    }
+
+    /**
+     * Test that reasoning tags are stripped from generated content.
+     */
+    public function test_set_response_data_strips_reasoning_tags(): void {
+        $actionresponse = new response_generate_text(success: true);
+        $actionresponse->set_response_data([
+            'generatedcontent' => '<think>Internal reasoning.</think>The actual response.',
+            'finishreason' => 'stop',
+        ]);
+
+        $this->assertEquals('The actual response.', $actionresponse->get_response_data()['generatedcontent']);
     }
 }

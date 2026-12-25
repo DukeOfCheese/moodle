@@ -33,7 +33,7 @@
             throw new \moodle_exception('nousers');
         }
 
-        $auth = get_auth_plugin($user->auth);
+        $auth = \core\di::get(\core\authentication::class)->get_plugin($user->auth);
 
         $result = $auth->user_confirm($user->username, $user->secret);
 
@@ -77,13 +77,18 @@
         if ($confirm != md5($delete)) {
             echo $OUTPUT->header();
             $fullname = fullname($user, true);
-            echo $OUTPUT->heading(get_string('deleteuser', 'admin'));
+            echo $OUTPUT->heading(get_string('deleteuserx', 'admin', $fullname));
 
             $optionsyes = array('delete'=>$delete, 'confirm'=>md5($delete), 'sesskey'=>sesskey());
             $deleteurl = new moodle_url($returnurl, $optionsyes);
             $deletebutton = new single_button($deleteurl, get_string('delete'), 'post');
 
-            echo $OUTPUT->confirm(get_string('deletecheckfull', '', "'$fullname'"), $deletebutton, $returnurl);
+            echo $OUTPUT->confirm(
+                \core\user::get_deletion_confirmation_text(),
+                $deletebutton,
+                $returnurl,
+                ['confirmtitle' => get_string('deleteuserx', 'admin', $fullname)]
+            );
             echo $OUTPUT->footer();
             die;
         } else {
@@ -132,7 +137,7 @@
                 $user->suspended = 1;
                 // Force logout.
                 \core\session\manager::destroy_user_sessions($user->id);
-                user_update_user($user, false);
+                \core\user::update_user($user, false);
             }
         }
         redirect($returnurl);
@@ -143,7 +148,7 @@
         if ($user = $DB->get_record('user', array('id'=>$unsuspend, 'mnethostid'=>$CFG->mnet_localhost_id, 'deleted'=>0))) {
             if ($user->suspended != 0) {
                 $user->suspended = 0;
-                user_update_user($user, false);
+                \core\user::update_user($user, false);
             }
         }
         redirect($returnurl);

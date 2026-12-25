@@ -29,6 +29,7 @@ namespace core_user;
 use core_external\external_api;
 use core_files_external;
 use core_user_external;
+use core_user;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -41,8 +42,8 @@ require_once($CFG->dirroot . '/files/externallib.php');
  * Tests for the user external functions.
  *
  * @package core_user
- * @covers \core_user_external
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_user_external::class)]
 final class externallib_test extends \core_external\tests\externallib_testcase {
     /**
      * Test get_users
@@ -120,6 +121,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
             }
             $this->assertEquals($generateduser->firstname, $returneduser['firstname']);
             $this->assertEquals($generateduser->lastname, $returneduser['lastname']);
+            $this->assertEquals(core_user::get_initials($generateduser), $returneduser['initials']);
             if ($generateduser->email != $USER->email) { // Don't check the tmp modified $USER email.
                 $this->assertEquals($generateduser->email, $returneduser['email']);
             }
@@ -277,6 +279,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
                 }
                 $this->assertEquals($generateduser->firstname, $returneduser['firstname']);
                 $this->assertEquals($generateduser->lastname, $returneduser['lastname']);
+                $this->assertEquals(core_user::get_initials($generateduser), $returneduser['initials']);
                 if ($generateduser->email != $USER->email) { //don't check the tmp modified $USER email
                     $this->assertEquals($generateduser->email, $returneduser['email']);
                 }
@@ -436,6 +439,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         // Check we retrieve the good total number of enrolled users + no error on capability.
         $this->assertEquals(1, count($enrolledusers));
+        $this->assertEquals(core_user::get_initials($USER), $enrolledusers[0]['initials']);
     }
 
     public function test_get_user_course_profile_as_admin(): void {
@@ -466,6 +470,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
                 $this->assertEquals($data->user1->idnumber, $enrolleduser['idnumber']);
                 $this->assertEquals($data->user1->firstname, $enrolleduser['firstname']);
                 $this->assertEquals($data->user1->lastname, $enrolleduser['lastname']);
+                $this->assertEquals(core_user::get_initials($data->user1), $enrolleduser['initials']);
                 $this->assertEquals($data->user1->email, $enrolleduser['email']);
                 $this->assertEquals($data->user1->address, $enrolleduser['address']);
                 $this->assertEquals($data->user1->phone1, $enrolleduser['phone1']);
@@ -631,10 +636,10 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
     /**
      * Test for \core_user_external::create_users() when user using the same email addresses are being created.
      *
-     * @dataProvider create_users_provider_with_same_emails
      * @param int $sameemailallowed The value to set for $CFG->allowaccountssameemail.
      * @param boolean $differentcase Whether to user a different case for the other user.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('create_users_provider_with_same_emails')]
     public function test_create_users_with_same_emails($sameemailallowed, $differentcase): void {
         global $DB;
 
@@ -676,10 +681,10 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
     /**
      * Test create_users with invalid parameters
      *
-     * @dataProvider data_create_users_invalid_parameter
      * @param array $data User data to attempt to register.
      * @param string $expectmessage Expected exception message.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('data_create_users_invalid_parameter')]
     public function test_create_users_invalid_parameter(array $data, $expectmessage): void {
         global $USER, $CFG, $DB;
 
@@ -855,7 +860,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         $userdeleted = self::getDataGenerator()->create_user();
         $user4['id'] = $userdeleted->id;
-        user_delete_user($userdeleted);
+        \core\user::delete_user($userdeleted);
 
         $user5 = self::getDataGenerator()->create_user();
         $user5 = array('id' => $user5->id, 'email' => $user5->email);
@@ -939,7 +944,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         // Updating a remote user.
         $user1['mnethostid'] = 5;
-        user_update_user($user1); // Update user not using webservice.
+        \core\user::update_user((object) $user1); // Update user not using webservice.
         unset($user1['mnethostid']); // The mnet host ID field is not in the allowed field list for the webservice.
         $returnvalue = core_user_external::update_users(array($user1));
         $returnvalue = external_api::clean_returnvalue(core_user_external::update_users_returns(), $returnvalue);
@@ -984,7 +989,6 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
     /**
      * Test update_users using similar emails with varying cases.
      *
-     * @dataProvider users_with_same_emails
      * @param boolean $allowsameemail The value to set for $CFG->allowaccountssameemail.
      * @param string $currentname The user's current name.
      * @param string $currentemail The user's current email.
@@ -993,6 +997,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
      * @param boolean $withanotheruser Whether to create another user that has the same email as the target user's new email.
      * @param boolean $successexpected Whether we expect that the target user's email/name will be updated.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('users_with_same_emails')]
     public function test_update_users_emails_with_different_cases($allowsameemail, $currentname, $currentemail,
                                                                   $newname, $newemail, $withanotheruser, $successexpected): void {
         global $DB;

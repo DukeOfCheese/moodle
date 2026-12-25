@@ -16,9 +16,10 @@
 
 namespace core\navigation;
 
-use admin_category;
-use admin_externalpage;
-use admin_settingpage;
+use core_admin\setting\setting\settingpage;
+use core_admin\setting\tree\category as admin_category;
+use core_admin\setting\tree\externalpage;
+use core_admin\setting\tree\part_of_admin_tree;
 use core\component;
 use core\context;
 use core\context\course as context_course;
@@ -29,12 +30,9 @@ use core\exception\coding_exception;
 use core\output\action_link;
 use core\output\pix_icon;
 use core\url;
-use core\moodlenet\utilities;
 use core_contentbank\contentbank;
 use core_plugin_manager;
-use dml_missing_record_exception;
 use moodle_page;
-use part_of_admin_tree;
 use repository;
 
 /**
@@ -345,8 +343,8 @@ class settings_navigation extends navigation_node {
             if ($adminbranch->is_hidden()) {
                 if (
                     (
-                        $adminbranch instanceof admin_externalpage
-                        || $adminbranch instanceof admin_settingpage
+                        $adminbranch instanceof externalpage
+                        || $adminbranch instanceof settingpage
                     )
                     && $adminbranch->name == $this->adminsection
                 ) {
@@ -423,46 +421,6 @@ class settings_navigation extends navigation_node {
         $coursenode = $this->add(get_string('courseadministration'), null, self::TYPE_COURSE, null, 'courseadmin');
         if ($forceopen) {
             $coursenode->force_open();
-        }
-
-        // MoodleNet links.
-        if ($this->page->user_is_editing()) {
-            $this->page->requires->js_call_amd('core/moodlenet/mutations', 'init');
-        }
-        $usercanshare = utilities::can_user_share($coursecontext, $USER->id, 'course');
-        $issuerid = get_config('moodlenet', 'oauthservice');
-        try {
-            $issuer = \core\oauth2\api::get_issuer($issuerid);
-            $isvalidinstance = utilities::is_valid_instance($issuer);
-            if ($usercanshare && $isvalidinstance) {
-                $this->page->requires->js_call_amd('core/moodlenet/send_resource', 'init');
-                $action = new action_link(new url(''), '', null, [
-                    'data-action' => 'sendtomoodlenet',
-                    'data-type' => 'course',
-                ]);
-                // Share course to MoodleNet link.
-                $coursenode->add(
-                    get_string('moodlenet:sharetomoodlenet', 'moodle'),
-                    $action,
-                    self::TYPE_SETTING,
-                    null,
-                    'exportcoursetomoodlenet'
-                )->set_force_into_more_menu(true);
-                // MoodleNet share progress link.
-                $url = new url('/moodlenet/shareprogress.php');
-                $coursenode->add(
-                    get_string('moodlenet:shareprogress'),
-                    $url,
-                    self::TYPE_SETTING,
-                    null,
-                    'moodlenetshareprogress'
-                )->set_force_into_more_menu(true);
-            }
-        } catch (dml_missing_record_exception $e) {
-            debugging(
-                "Invalid MoodleNet OAuth 2 service set in site administration: 'moodlenet | oauthservice'. " .
-                "This must be a valid issuer."
-            );
         }
 
         if ($adminoptions->update) {
@@ -766,6 +724,12 @@ class settings_navigation extends navigation_node {
         $modulenode->nodetype = navigation_node::NODETYPE_BRANCH;
         $modulenode->force_open();
 
+        // If the user doesn't have permission to view the full activity information, we could leave.
+        // This could happen, for example, in the restricted page.
+        if (!$this->page->cm->get_user_visible()) {
+            return $modulenode;
+        }
+
         // Settings for the module.
         if (has_capability('moodle/course:manageactivities', $this->page->cm->context)) {
             $url = new url('/course/modedit.php', ['update' => $this->page->cm->id, 'return' => 1]);
@@ -876,31 +840,6 @@ class settings_navigation extends navigation_node {
         $function = $this->page->activityname . '_extend_settings_navigation';
         if (function_exists($function)) {
             $function($this, $modulenode);
-        }
-
-        // Send activity to MoodleNet.
-        $usercanshare = utilities::can_user_share($this->context->get_course_context(), $USER->id);
-        $issuerid = get_config('moodlenet', 'oauthservice');
-        try {
-            $issuer = \core\oauth2\api::get_issuer($issuerid);
-            $isvalidinstance = utilities::is_valid_instance($issuer);
-            if ($usercanshare && $isvalidinstance) {
-                $this->page->requires->js_call_amd('core/moodlenet/send_resource', 'init');
-                $action = new action_link(new url(''), '', null, [
-                    'data-action' => 'sendtomoodlenet',
-                    'data-type' => 'activity',
-                ]);
-                $modulenode->add(
-                    get_string('moodlenet:sharetomoodlenet', 'moodle'),
-                    $action,
-                    self::TYPE_SETTING,
-                    null,
-                    'exportmoodlenet'
-                )->set_force_into_more_menu(true);
-            }
-        } catch (dml_missing_record_exception $e) {
-            debugging("Invalid MoodleNet OAuth 2 service set in site administration: 'moodlenet | oauthservice'. " .
-                "This must be a valid issuer.");
         }
 
         // Remove the module node if there are no children.
@@ -1087,7 +1026,7 @@ class settings_navigation extends navigation_node {
             // breadcrumb.
             $mainpage->display = false;
             $homepage = get_home_page();
-            if (($homepage == HOMEPAGE_MY || $homepage == HOMEPAGE_MYCOURSES)) {
+            if ($homepage == HOMEPAGE_MY || $homepage == HOMEPAGE_MYCOURSES || $homepage == HOMEPAGE_USER) {
                 $mainpage->mainnavonly = true;
             }
 
@@ -1173,7 +1112,7 @@ class settings_navigation extends navigation_node {
                 require_once($CFG->dirroot . '/user/lib.php');
                 // Set the grades node to link to the "Grades" page.
                 if ($course->id == SITEID) {
-                    $url = user_mygrades_url($user->id, $course->id);
+                    $url = \core\user::mygrades_url($user->id, $course->id);
                 } else { // Otherwise we are in a course and should redirect to the user grade report (Activity report version).
                     $url = new url('/course/user.php', ['mode' => 'grade', 'id' => $course->id, 'user' => $user->id]);
                 }
@@ -1217,7 +1156,7 @@ class settings_navigation extends navigation_node {
 
         $userauthplugin = false;
         if (!empty($user->auth)) {
-            $userauthplugin = get_auth_plugin($user->auth);
+            $userauthplugin = \core\di::get(\core\authentication::class)->get_plugin($user->auth);
         }
 
         $useraccount = $usersetting->add(get_string('useraccount'), null, self::TYPE_CONTAINER, null, 'useraccount');
@@ -1259,9 +1198,12 @@ class settings_navigation extends navigation_node {
         // Default homepage.
         $defaulthomepageuser = (!empty($CFG->defaulthomepage) && ($CFG->defaulthomepage == HOMEPAGE_USER));
         if (isloggedin() && !isguestuser($user) && $defaulthomepageuser) {
+            require_once($CFG->dirroot . '/user/lib.php');
+            $options = \core\user::get_default_homepage_options();
             if (
-                $currentuser && has_capability('moodle/user:editownprofile', $systemcontext) ||
-                    has_capability('moodle/user:editprofile', $usercontext)
+                !empty($options) &&
+                    ($currentuser && has_capability('moodle/user:editownprofile', $systemcontext) ||
+                        has_capability('moodle/user:editprofile', $usercontext))
             ) {
                 $url = new url('/user/defaulthomepage.php', ['id' => $user->id]);
                 $useraccount->add(get_string('defaulthomepageuser'), $url, self::TYPE_SETTING, null, 'defaulthomepageuser');
@@ -1421,6 +1363,15 @@ class settings_navigation extends navigation_node {
         if ($currentuser && $enablemanagetokens) {
             $url = new url('/user/managetoken.php');
             $useraccount->add(get_string('securitykeys', 'webservice'), $url, self::TYPE_SETTING);
+        }
+
+        // Personal access tokens. Own tokens only, so there is nothing to show on another user.
+        if ($currentuser && has_capability('moodle/api:createtoken', $systemcontext)) {
+            $useraccount->add(
+                get_string('personalaccesstokens'),
+                new url('/user/personalaccesstokens.php'),
+                self::TYPE_SETTING,
+            );
         }
 
         // Messaging.

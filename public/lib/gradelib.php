@@ -722,7 +722,7 @@ function grade_get_setting($courseid, $name, $default=null, $resetcache=false) {
         $result = $default;
     }
 
-    $gradesetting[$name] = $result;
+    $gradesetting[$name ?? ''] = $result;
     $cache->set($courseid, $gradesetting);
     return $result;
 }
@@ -1517,7 +1517,15 @@ function remove_course_grades($courseid, $showfeedback) {
             $outcome->delete('coursedelete');
         }
     }
+
+    $gocids = $DB->get_fieldset_select('grade_outcomes_courses', 'id', 'courseid = ?', [$courseid]);
+    if (!empty($gocids)) {
+        [$insql, $inparams] = $DB->get_in_or_equal($gocids);
+        $DB->delete_records_select('grade_outcomes_modules', "outcomecourseid $insql", $inparams);
+    }
+
     $DB->delete_records('grade_outcomes_courses', array('courseid'=>$courseid));
+    \cache::make('core', 'course_has_learning_outcomes')->delete($courseid);
     if ($showfeedback) {
         echo $OUTPUT->notification($strdeleted.' - '.get_string('outcomes', 'grades'), 'notifysuccess');
     }

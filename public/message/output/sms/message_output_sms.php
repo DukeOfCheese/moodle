@@ -32,6 +32,13 @@ class message_output_sms extends message_output {
 
     #[\Override]
     public function send_message($message): bool {
+        global $CFG;
+
+        if (!empty($CFG->nosmsever)) {
+            debugging('Not sending SMS due to $CFG->nosmsever config setting', DEBUG_DEVELOPER);
+            return true;
+        }
+
         $userdata = is_object($message->userto) ? $message->userto : get_complete_user_data('id', $message->userto);
 
         if (empty($userdata) || !$this->is_user_configured($userdata) || !$this->should_send_sms($message)) {
@@ -65,7 +72,9 @@ class message_output_sms extends message_output {
 
         // Skip any SMS if user doesn't have a mobile number.
         if (empty($user->phone2)) {
-            mtrace('No mobile number found for userid: ' . $user->id);
+            if (CLI_SCRIPT && !PHPUNIT_TEST) {
+                mtrace('No mobile number found for userid: ' . $user->id);
+            }
             return false;
         }
 
@@ -75,7 +84,9 @@ class message_output_sms extends message_output {
             $user->suspended ||
             $user->deleted
         ) {
-            mtrace('The user with userid: ' . $user->id . ' is either deleted or suspended. Can not send SMS.');
+            if (CLI_SCRIPT && !PHPUNIT_TEST) {
+                mtrace('The user with userid: ' . $user->id . ' is either deleted or suspended. Can not send SMS.');
+            }
             return false;
         }
 
@@ -89,14 +100,20 @@ class message_output_sms extends message_output {
      * @return bool
      */
     public function should_send_sms(stdclass $messagedata): bool {
+        global $CFG;
+
         // Don't send SMS if it's not a production site and the following config is set.
         if (!empty($CFG->nosmsever)) {
-            mtrace('Can not send SMS while nosmsever is enabled.');
+            if (CLI_SCRIPT && !PHPUNIT_TEST) {
+                mtrace('Can not send SMS while nosmsever is enabled.');
+            }
             return false;
         }
         // We don't have a fallback for SMS text. It has to be included.
         if (!isset($messagedata->fullmessagesms)) {
-            mtrace('No SMS string found for the message');
+            if (CLI_SCRIPT && !PHPUNIT_TEST) {
+                mtrace('No SMS string found for the message');
+            }
             return false;
         }
         // Check support for SMS from the component.

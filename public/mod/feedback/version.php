@@ -24,8 +24,8 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2025100600;       // The current module version (Date: YYYYMMDDXX).
-$plugin->requires  = 2025092600;    // Requires this Moodle version.
+$plugin->version   = 2026100500;       // The current module version (Date: YYYYMMDDXX).
+$plugin->requires  = 2026100200;    // Requires this Moodle version.
 $plugin->component = 'mod_feedback';   // Full name of the plugin (used for diagnostics)
 $plugin->cron      = 0;
 

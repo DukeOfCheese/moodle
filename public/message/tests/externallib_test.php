@@ -19,6 +19,7 @@ namespace core_message;
 use core_external\external_api;
 use core_message\tests\helper as testhelper;
 use core_message_external;
+use core_user;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -34,6 +35,8 @@ require_once($CFG->dirroot . '/message/externallib.php');
  * @copyright  2012 Jerome Mouneyrac
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('get_unsent_message')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('get_conversation')]
 final class externallib_test extends \core_external\tests\externallib_testcase {
     /**
      * Tests set up
@@ -126,7 +129,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $sentmessages = core_message_external::send_instant_messages($messages);
         $sentmessages = external_api::clean_returnvalue(core_message_external::send_instant_messages_returns(), $sentmessages);
         $this->assertEquals(
-            get_string('usercantbemessaged', 'message'),
+            get_string('usercantbemessaged', 'message', fullname($user2)),
             array_pop($sentmessages)['errormessage']
         );
 
@@ -193,6 +196,62 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
     }
 
     /**
+     * Test send_instant_messages reports each failure (msgid = -1) rather than throwing, and only stores valid messages.
+     *
+     * The bulk message UI relies on this to tell which messages could not be sent.
+     */
+    public function test_send_instant_messages_long_text_mixed_results(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+
+        // Transactions used in tests, tell phpunit use alternative reset method.
+        $this->preventResetByRollback();
+
+        $user1 = self::getDataGenerator()->create_user();
+        $recipients = [
+            self::getDataGenerator()->create_user(),
+            self::getDataGenerator()->create_user(),
+            self::getDataGenerator()->create_user(),
+        ];
+
+        $this->setUser($user1);
+
+        // Make the recipients contacts, so the message length is the only reason for a failure.
+        foreach ($recipients as $recipient) {
+            \core_message\api::add_contact($user1->id, $recipient->id);
+        }
+
+        $toolong = str_repeat('M', \core_message\api::MESSAGE_MAX_LENGTH + 1);
+        $messages = [
+            ['touserid' => $recipients[0]->id, 'text' => $toolong, 'clientmsgid' => 1],
+            ['touserid' => $recipients[1]->id, 'text' => 'the message.', 'clientmsgid' => 2],
+            ['touserid' => $recipients[2]->id, 'text' => $toolong, 'clientmsgid' => 3],
+        ];
+
+        $sentmessages = core_message_external::send_instant_messages($messages);
+        $sentmessages = external_api::clean_returnvalue(core_message_external::send_instant_messages_returns(), $sentmessages);
+        $this->assertCount(3, $sentmessages);
+        $sentmessages = array_column($sentmessages, null, 'clientmsgid');
+
+        // The messages which are too long are reported as failed, with the reason.
+        foreach ([1, 3] as $clientmsgid) {
+            $this->assertSame(-1, $sentmessages[$clientmsgid]['msgid']);
+            $this->assertSame(get_string('errormessagetoolong', 'message'), $sentmessages[$clientmsgid]['errormessage']);
+            // This is not a "user can't be messaged" failure.
+            $this->assertEmpty($sentmessages[$clientmsgid]['cantsendtouser']);
+        }
+
+        // The valid message is sent.
+        $this->assertGreaterThan(0, $sentmessages[2]['msgid']);
+        $this->assertArrayNotHasKey('errormessage', $sentmessages[2]);
+
+        // Only the valid message has been stored.
+        $this->assertEquals(1, $DB->count_records('messages'));
+        $this->assertEquals('the message.', $DB->get_field('messages', 'smallmessage', ['id' => $sentmessages[2]['msgid']]));
+    }
+
+    /**
      * Test send_instant_messages to a user who has blocked you.
      */
     public function test_send_instant_messages_blocked_user(): void {
@@ -222,8 +281,10 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         $sentmessage = reset($sentmessages);
 
-        $this->assertEquals(get_string('usercantbemessaged', 'message'), $sentmessage['errormessage']);
-
+        $this->assertEquals(
+            get_string('usercantbemessaged', 'message', fullname($user2)),
+            $sentmessage['errormessage']
+        );
         $this->assertEquals(0, $DB->count_records('messages'));
     }
 
@@ -258,8 +319,10 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         $sentmessage = reset($sentmessages);
 
-        $this->assertEquals(get_string('usercantbemessaged', 'message'), $sentmessage['errormessage']);
-
+        $this->assertEquals(
+            get_string('usercantbemessaged', 'message', fullname($user2)),
+            $sentmessage['errormessage']
+        );
         $this->assertEquals(0, $DB->count_records('messages'));
     }
 
@@ -451,6 +514,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         $this->assertEquals($user2->id, $request['id']);
         $this->assertEquals(fullname($user2), $request['fullname']);
+        $this->assertEquals(core_user::get_initials($user2), $request['initials']);
         $this->assertArrayHasKey('profileimageurl', $request);
         $this->assertArrayHasKey('profileimageurlsmall', $request);
         $this->assertArrayHasKey('isonline', $request);
@@ -2186,7 +2250,9 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         // Check that we retrieved the correct contacts.
         $this->assertCount(2, $contacts);
         $this->assertEquals($users[2]->id, $contacts[0]['id']);
+        $this->assertEquals(core_user::get_initials($users[2]), $contacts[0]['initials']);
         $this->assertEquals($users[3]->id, $contacts[1]['id']);
+        $this->assertEquals(core_user::get_initials($users[3]), $contacts[1]['initials']);
 
         // Verify the correct conversations were returned for the contacts.
         $this->assertCount(2, $contacts[0]['conversations']);
@@ -2204,9 +2270,13 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         // In this case, as a student, that's the course contact for course2 and those noncontacts sharing a course with user1.
         $this->assertCount(4, $noncontacts);
         $this->assertEquals($users[1]->id, $noncontacts[0]['id']);
+        $this->assertEquals(core_user::get_initials($users[1]), $noncontacts[0]['initials']);
         $this->assertEquals($users[6]->id, $noncontacts[1]['id']);
+        $this->assertEquals(core_user::get_initials($users[6]), $noncontacts[1]['initials']);
         $this->assertEquals($users[7]->id, $noncontacts[2]['id']);
+        $this->assertEquals(core_user::get_initials($users[7]), $noncontacts[2]['initials']);
         $this->assertEquals($users[9]->id, $noncontacts[3]['id']);
+        $this->assertEquals(core_user::get_initials($users[9]), $noncontacts[3]['initials']);
 
         // Verify the correct conversations were returned for the non-contacts.
         $this->assertCount(1, $noncontacts[1]['conversations']);
@@ -2483,6 +2553,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         $this->assertEquals($user2->id, $message1['userid']);
         $this->assertEquals(fullname($user2), $message1['fullname']);
+        $this->assertEquals(core_user::get_initials($user2), $message1['initials']);
         $this->assertTrue($message1['ismessaging']);
         $this->assertFalse($message1['sentfromcurrentuser']);
         $this->assertEquals('Word.', $message1['lastmessage']);
@@ -2495,6 +2566,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         $this->assertEquals($user2->id, $message2['userid']);
         $this->assertEquals(fullname($user2), $message2['fullname']);
+        $this->assertEquals(core_user::get_initials($user2), $message2['initials']);
         $this->assertTrue($message2['ismessaging']);
         $this->assertTrue($message2['sentfromcurrentuser']);
         $this->assertEquals('Yo!', $message2['lastmessage']);
@@ -2658,14 +2730,17 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         $this->assertEquals($user2->id, $contact1['id']);
         $this->assertEquals(fullname($user2), $contact1['fullname']);
+        $this->assertEquals(core_user::get_initials($user2), $contact1['initials']);
         $this->assertTrue($contact1['iscontact']);
 
         $this->assertEquals($user3->id, $contact2['id']);
         $this->assertEquals(fullname($user3), $contact2['fullname']);
+        $this->assertEquals(core_user::get_initials($user3), $contact2['initials']);
         $this->assertTrue($contact2['iscontact']);
 
         $this->assertEquals($user4->id, $contact3['id']);
         $this->assertEquals(fullname($user4), $contact3['fullname']);
+        $this->assertEquals(core_user::get_initials($user4), $contact3['initials']);
         $this->assertTrue($contact3['iscontact']);
     }
 
@@ -2841,6 +2916,11 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         $this->assertContainsEquals(fullname($user1), $membersfullnames);
         $this->assertContainsEquals(fullname($user2), $membersfullnames);
         $this->assertContainsEquals(fullname($user3), $membersfullnames);
+
+        $membersinitials = [$members[0]['initials'], $members[1]['initials'], $members[2]['initials']];
+        $this->assertContainsEquals(core_user::get_initials($user1), $membersinitials);
+        $this->assertContainsEquals(core_user::get_initials($user2), $membersinitials);
+        $this->assertContainsEquals(core_user::get_initials($user3), $membersinitials);
 
         // Confirm the messages data is correct.
         $messages = $result['messages'];
@@ -4521,6 +4601,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
         // Confirm the standard fields are OK.
         $this->assertEquals($user1->id, $member1->id);
         $this->assertEquals(fullname($user1), $member1->fullname);
+        $this->assertEquals(core_user::get_initials($user1), $member1->initials);
         $this->assertEquals(true, $member1->isonline);
         $this->assertEquals(true, $member1->showonlinestatus);
         $this->assertEquals(false, $member1->iscontact);
@@ -4530,6 +4611,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         $this->assertEquals($user2->id, $member2->id);
         $this->assertEquals(fullname($user2), $member2->fullname);
+        $this->assertEquals(core_user::get_initials($user2), $member2->initials);
         $this->assertEquals(false, $member2->isonline);
         $this->assertEquals(true, $member2->showonlinestatus);
         $this->assertEquals(true, $member2->iscontact);
@@ -4539,6 +4621,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
         $this->assertEquals($user3->id, $member3->id);
         $this->assertEquals(fullname($user3), $member3->fullname);
+        $this->assertEquals(core_user::get_initials($user3), $member3->initials);
         $this->assertEquals(false, $member3->isonline);
         $this->assertEquals(true, $member3->showonlinestatus);
         $this->assertEquals(false, $member3->iscontact);
@@ -5499,7 +5582,6 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
     /**
      * Test the get_conversation_counts() function.
      *
-     * @dataProvider get_conversation_counts_test_cases
      * @param array $conversationconfigs Conversations to create
      * @param int $deletemessagesuser The user who is deleting the messages
      * @param array $deletemessages The list of messages to delete (by index)
@@ -5508,6 +5590,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
      * @param array $expectedunreadcounts the expected unread conversation counts
      * @param array $deletedusers the array of users to soft delete.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_conversation_counts_test_cases')]
     public function test_get_conversation_counts(
         $conversationconfigs,
         $deletemessagesuser,
@@ -5596,7 +5679,6 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
     /**
      * Test the get_unread_conversation_counts() function.
      *
-     * @dataProvider get_conversation_counts_test_cases
      * @param array $conversationconfigs Conversations to create
      * @param int $deletemessagesuser The user who is deleting the messages
      * @param array $deletemessages The list of messages to delete (by index)
@@ -5605,6 +5687,7 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
      * @param array $expectedunreadcounts the expected unread conversation counts
      * @param array $deletedusers the list of users to soft-delete.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_conversation_counts_test_cases')]
     public function test_get_unread_conversation_counts(
         $conversationconfigs,
         $deletemessagesuser,
@@ -5887,8 +5970,6 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
     /**
      * Test the getting and setting of unsent messages.
-     *
-     * @covers ::get_unsent_message
      */
     public function test_get_unsent_message(): void {
         $this->resetAfterTest();
@@ -5920,8 +6001,6 @@ final class externallib_test extends \core_external\tests\externallib_testcase {
 
     /**
      * Tests conversation messaging is restricted by each user’s messaging permission.
-     *
-     * @covers ::get_conversation
      */
     public function test_get_conversation_send_message_permission(): void {
         $this->resetAfterTest();

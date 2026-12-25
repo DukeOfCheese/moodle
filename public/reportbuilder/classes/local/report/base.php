@@ -35,7 +35,6 @@ use core_reportbuilder\output\report_action;
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 abstract class base {
-
     /** @var int Custom report type value */
     public const TYPE_CUSTOM_REPORT = 0;
 
@@ -48,11 +47,11 @@ abstract class base {
     /** @var report $report Report persistent */
     private $report;
 
-    /** @var string $maintable */
-    private $maintable = '';
+    /** @var string $maintablesql */
+    private string $maintablesql = '';
 
     /** @var string $maintablealias */
-    private $maintablealias = '';
+    private string $maintablealias = '';
 
     /** @var array $sqljoins */
     private $sqljoins = [];
@@ -161,8 +160,8 @@ abstract class base {
      * @throws coding_exception
      */
     protected function validate(): void {
-        if (empty($this->maintable)) {
-            throw new coding_exception('Report must define main table by calling $this->set_main_table()');
+        if (empty($this->maintablesql)) {
+            throw new coding_exception('Report must define main table by calling $this->set_main_table[_sql](...)');
         }
 
         if (empty($this->columns)) {
@@ -171,13 +170,23 @@ abstract class base {
     }
 
     /**
-     * Set the main table and alias for the SQL query
+     * Set the main table and alias for report query
      *
      * @param string $tablename
      * @param string $tablealias
      */
-    final public function set_main_table(string $tablename, string $tablealias = ''): void {
-        $this->maintable = $tablename;
+    final public function set_main_table(string $tablename, string $tablealias): void {
+        $this->set_main_table_sql("{{$tablename}}", $tablealias);
+    }
+
+    /**
+     * Set the main table SQL and alias for report query
+     *
+     * @param string $tablesql
+     * @param string $tablealias
+     */
+    final public function set_main_table_sql(string $tablesql, string $tablealias): void {
+        $this->maintablesql = $tablesql;
         $this->maintablealias = $tablealias;
     }
 
@@ -185,9 +194,24 @@ abstract class base {
      * Get the main table name
      *
      * @return string
+     *
+     * @deprecated since Moodle 5.3 - please use {@see get_main_table_sql} instead
      */
+    #[\core\attribute\deprecated('->get_main_table_sql', mdl: 'MDL-88397', since: '5.3')]
     final public function get_main_table(): string {
-        return $this->maintable;
+        \core\deprecation::emit_deprecation([self::class, __FUNCTION__]);
+
+        // Ensure backwards-compatibility is preserved, remove the outer curly brackets.
+        return preg_replace('/^({)(.*)(})$/', '$2', $this->maintablesql);
+    }
+
+    /**
+     * Get the main table SQL
+     *
+     * @return string
+     */
+    final public function get_main_table_sql(): string {
+        return $this->maintablesql;
     }
 
     /**
@@ -306,6 +330,17 @@ abstract class base {
     }
 
     /**
+     * Helper to normalise entity instance based on type of passed parameter
+     *
+     * @param string|entity_base $entity
+     * @return entity_base
+     */
+    final protected function normalise_entity(string|entity_base $entity): entity_base {
+        $entityname = $entity instanceof entity_base ? $entity->get_entity_name() : $entity;
+        return $this->get_entity($entityname);
+    }
+
+    /**
      * Define a new entity for the report
      *
      * @param string $name
@@ -385,20 +420,24 @@ abstract class base {
      *
      * Wildcard matching is supported with '*' in both $include and $exclude, e.g. ['customfield*']
      *
-     * @param string $entityname
+     * @param string|entity_base $entityname
      * @param string[] $include Include only these columns, if omitted then include all
      * @param string[] $exclude Exclude these columns, if omitted then exclude none
      * @throws coding_exception If both $include and $exclude are non-empty
      */
-    final protected function add_columns_from_entity(string $entityname, array $include = [], array $exclude = []): void {
+    final protected function add_columns_from_entity(
+        string|entity_base $entityname,
+        array $include = [],
+        array $exclude = [],
+    ): void {
         if (!empty($include) && !empty($exclude)) {
             throw new coding_exception('Cannot specify columns to include and exclude simultaneously');
         }
 
-        $entity = $this->get_entity($entityname);
+        $entity = $this->normalise_entity($entityname);
 
         // Retrieve filtered columns from entity, respecting given $include/$exclude parameters.
-        $columns = array_filter($entity->get_columns(), function(column $column) use ($include, $exclude): bool {
+        $columns = array_filter($entity->get_columns(), function (column $column) use ($include, $exclude): bool {
             if (!empty($include)) {
                 return $this->report_element_search($column->get_name(), $include);
             }
@@ -444,7 +483,7 @@ abstract class base {
      * @return column[]
      */
     final public function get_columns(): array {
-        return array_filter($this->columns, static function(column $column): bool {
+        return array_filter($this->columns, static function (column $column): bool {
             return $column->get_is_available();
         });
     }
@@ -455,8 +494,10 @@ abstract class base {
      * @return column[]
      */
     public function get_active_columns(): array {
+        $columnindex = 0;
         $columns = $this->get_columns();
         foreach ($columns as $column) {
+            $column->set_index($columnindex++);
             if ($column->get_is_deprecated()) {
                 debugging("The column '{$column->get_unique_identifier()}' is deprecated, please do not use it any more." .
                     " {$column->get_is_deprecated_message()}", DEBUG_DEVELOPER);
@@ -551,7 +592,7 @@ abstract class base {
      * @return filter[]
      */
     final public function get_conditions(): array {
-        return array_filter($this->conditions, static function(filter $condition): bool {
+        return array_filter($this->conditions, static function (filter $condition): bool {
             return $condition->get_is_available();
         });
     }
@@ -580,7 +621,7 @@ abstract class base {
      * @return filter_base[]
      */
     final public function get_condition_instances(): array {
-        return array_map(static function(filter $condition): filter_base {
+        return array_map(static function (filter $condition): filter_base {
             /** @var filter_base $conditionclass */
             $conditionclass = $condition->get_filter_class();
 
@@ -683,20 +724,24 @@ abstract class base {
      *
      * Wildcard matching is supported with '*' in both $include and $exclude, e.g. ['customfield*']
      *
-     * @param string $entityname
+     * @param string|entity_base $entityname
      * @param string[] $include Include only these filters, if omitted then include all
      * @param string[] $exclude Exclude these filters, if omitted then exclude none
      * @throws coding_exception If both $include and $exclude are non-empty
      */
-    final protected function add_filters_from_entity(string $entityname, array $include = [], array $exclude = []): void {
+    final protected function add_filters_from_entity(
+        string|entity_base $entityname,
+        array $include = [],
+        array $exclude = [],
+    ): void {
         if (!empty($include) && !empty($exclude)) {
             throw new coding_exception('Cannot specify filters to include and exclude simultaneously');
         }
 
-        $entity = $this->get_entity($entityname);
+        $entity = $this->normalise_entity($entityname);
 
         // Retrieve filtered filters from entity, respecting given $include/$exclude parameters.
-        $filters = array_filter($entity->get_filters(), function(filter $filter) use ($include, $exclude): bool {
+        $filters = array_filter($entity->get_filters(), function (filter $filter) use ($include, $exclude): bool {
             if (!empty($include)) {
                 return $this->report_element_search($filter->get_name(), $include);
             }
@@ -742,7 +787,7 @@ abstract class base {
      * @return filter[]
      */
     final public function get_filters(): array {
-        return array_filter($this->filters, static function(filter $filter): bool {
+        return array_filter($this->filters, static function (filter $filter): bool {
             return $filter->get_is_available();
         });
     }
@@ -770,7 +815,7 @@ abstract class base {
      * @return filter_base[]
      */
     final public function get_filter_instances(): array {
-        return array_map(static function(filter $filter): filter_base {
+        return array_map(static function (filter $filter): filter_base {
             /** @var filter_base $filterclass */
             $filterclass = $filter->get_filter_class();
 
@@ -805,7 +850,7 @@ abstract class base {
      */
     final public function get_applied_filter_count(): int {
         $values = $this->get_filter_values();
-        $applied = array_filter($this->get_filter_instances(), static function(filter_base $filter) use ($values): bool {
+        $applied = array_filter($this->get_filter_instances(), static function (filter_base $filter) use ($values): bool {
             return $filter->applies_to_values($values);
         });
 
@@ -961,7 +1006,9 @@ abstract class base {
             // Wildcard matching.
             if (strpos($item, '*') !== false) {
                 $pattern = '/^' . str_replace('\*', '.*', preg_quote($item)) . '$/';
-                return (bool) preg_match($pattern, $element);
+                if (preg_match($pattern, $element)) {
+                    return true;
+                }
             }
         }
 

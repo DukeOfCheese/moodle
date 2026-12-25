@@ -34,7 +34,7 @@ $string['activities'] = 'Activities';
 $string['activity'] = 'Activity';
 $string['activityclipboard'] = 'Moving this activity: {$a}';
 $string['activityicon'] = '{$a} icon';
-$string['activityiscurrentlyhidden'] = 'Sorry, this activity is currently hidden';
+$string['activityiscurrentlyhidden'] = 'Activity not available. You don\'t have access to this activity. If you think this is a mistake, contact your teacher or instructor.';
 $string['activityheader'] = 'Activity menu';
 $string['activitymodule'] = 'Activity module';
 $string['activitymodules'] = 'Activity modules';
@@ -84,6 +84,7 @@ $string['addstudent'] = 'Add student';
 $string['addsubcategory'] = 'Add a subcategory';
 $string['addteacher'] = 'Add teacher';
 $string['admin'] = 'Admin';
+$string['adminheader'] = 'Site administration menu';
 $string['adminhelpaddnewuser'] = 'To manually create a new user account';
 $string['adminhelpassignadmins'] = 'Admins can do anything and go anywhere in the site';
 $string['adminhelpassigncreators'] = 'Course creators can create new courses';
@@ -178,6 +179,7 @@ $string['availability'] = 'Availability';
 $string['availablecourses'] = 'Available courses';
 $string['back'] = 'Back';
 $string['backto'] = 'Back to {$a}';
+$string['backtocourse'] = 'Back to course';
 $string['backtocourselisting'] = 'Back to course listing';
 $string['backtohome'] = 'Back to the site home';
 $string['backtopageyouwereon'] = 'Back to the page you were on';
@@ -540,17 +542,20 @@ $string['deletecoursecheck'] = 'Are you absolutely sure you want to completely d
 $string['deleted'] = 'Deleted';
 $string['deletedactivity'] = 'Deleted {$a}';
 $string['deletedcourse'] = '{$a} has been completely deleted';
-$string['deletednot'] = 'Could not delete {$a}.';
+$string['deletednot'] = 'Could not delete {$a}!';
+$string['deletingcourseasynchronously'] = 'The course {$a} will be deleted asynchronously';
+$string['deletingcourseasynchronously_error'] = 'This course cannot be deleted at the moment. There is an existing backup or restore process for this course that needs to complete.';
+$string['deletingcourseasynchronously_exception'] = 'This course will be deleted in a few moments. You can no longer access the course.';
 $string['deletecheck'] = 'Delete {$a} ?';
 $string['deletechecktype'] = 'Are you sure that you want to delete this {$a->type}?';
 $string['deletechecktypename'] = 'Are you sure that you want to delete the {$a->type} "{$a->name}"?';
 $string['deletecheckfiles'] = 'Are you absolutely sure you want to delete these files?';
-$string['deletecheckfull'] = 'Are you sure you want to delete user {$a}, including data such as profile details, enrolments, group and cohort membership and some user activity data?';
 $string['deletecheckwarning'] = 'You are about to delete these files';
 $string['deletepicture'] = 'Delete picture';
 $string['deletesection'] = 'Delete';
 $string['deleteselected'] = 'Delete selected';
 $string['deleteselectedkey'] = 'Delete selected key';
+$string['deleteuserdatawarning'] = 'This action will remove data such as profile information, enrolments, group and cohort memberships, and certain user activity records.';
 $string['deletingcourse'] = 'Deleting {$a}';
 $string['deletingexistingcoursedata'] = 'Deleting existing course data';
 $string['deletingolddata'] = 'Deleting old data';
@@ -653,17 +658,14 @@ $string['emailagain'] = 'Email (again)';
 $string['emailconfirm'] = 'Confirm your account';
 $string['emailconfirmation'] = 'Hi {$a->firstname},
 
-A new account has been requested at \'{$a->sitename}\'
-using your email address.
+A new account has been requested at \'{$a->sitename}\' using your email address.
 
-To confirm your new account, please go to this web address:
+Your username is: {$a->username}
 
-{$a->link}
+To confirm your new account, please click the link below:
 
-In most mail programs, this should appear as a blue link
-which you can just click on.  If that doesn\'t work,
-then cut and paste the address into the address
-line at the top of your web browser window.
+<a href="{$a->link}">Confirm your account</a>
+
 
 If you need help, please contact the site administrator,
 {$a->admin}';
@@ -710,20 +712,14 @@ $string['emailnotfound'] = 'The email address was not found in the database';
 $string['emailonlyallowed'] = 'This email cannot be used. Allowed email domains are: {$a}.';
 $string['emailpasswordconfirmation'] = 'Hi {$a->firstname},
 
-Someone (probably you) has requested a new password for your
-account on \'{$a->sitename}\'.
+Someone (probably you) has requested a new password for your account on \'{$a->sitename}\'.
 
-To confirm this and have a new password sent to you via email,
-go to the following web address:
+To confirm this and have a new password sent to you via email, please click the link below:
 
-{$a->link}
+<a href="{$a->link}">Get a new password</a>
 
-In most mail programs, this should appear as a blue link
-which you can just click on.  If that doesn\'t work,
-then cut and paste the address into the address
-line at the top of your web browser window.
 
-If you need help, please contact the site administrator,
+If you need help, please contact the site administrator.
 {$a->admin}';
 $string['emailpasswordconfirmationsubject'] = '{$a}: Change password confirmation';
 $string['emailpasswordconfirmmaybesent'] = '<p>If you supplied a correct username or unique email address then an email should have been sent to you.</p>
@@ -739,19 +735,14 @@ $string['emailpasswordconfirmsent'] = 'An email should have been sent to your ad
 If you continue to have difficulty, contact the site administrator.';
 $string['emailpasswordchangeinfo'] = 'Hi {$a->firstname},
 
-Someone (probably you) has requested a new password for your
-account \'{$a->username}\' on \'{$a->sitename}\'.
+Someone (probably you) has requested a new password for your account \'{$a->username}\' on \'{$a->sitename}\'.
 
-To change your password, please go to the following web address:
+To change your password, please click the link below:
 
-{$a->link}
+<a href="{$a->link}">Change password</a>
 
-In most mail programs, this should appear as a blue link
-which you can just click on.  If that doesn\'t work,
-then cut and paste the address into the address
-line at the top of your web browser window.
 
-If you need help, please contact the site administrator,
+If you need help, please contact the site administrator.
 {$a->admin}';
 $string['emailpasswordchangeinfodisabled'] = 'Hi {$a->firstname},
 
@@ -768,14 +759,17 @@ $string['emailresetconfirmation'] = 'Hi {$a->firstname},
 
 A password reset was requested for your account \'{$a->username}\' at {$a->sitename}.
 
-To confirm this request, and set a new password for your account, please go to the following web address:
-<a href="{$a->link}">{$a->link}</a>
+To confirm this request, and set a new password for your account, please click the link below:
+
+<a href="{$a->link}">Reset password</a>
+
 
 (This link is valid for {$a->resetminutes} minutes from the time this reset was first requested.)
 
 If this password reset was not requested by you, no action is needed.
 
-If you need help, please contact the site administrator, {$a->admin}';
+If you need help, please contact the site administrator.
+{$a->admin}';
 $string['emailresetconfirmationsubject'] = '{$a}: Password reset request';
 $string['emailresetconfirmsent'] = 'An email has been sent to your address at <b>{$a}</b>.
 <br />It contains easy instructions to confirm and complete this password change.
@@ -839,6 +833,7 @@ $string['eventcoursessearched'] = 'Courses searched';
 $string['eventcourseresetended'] = 'Course reset ended';
 $string['eventcourseresetstarted'] = 'Course reset started';
 $string['eventcourserestored'] = 'Course restored';
+$string['eventcourserestrictedmoduleviewed'] = 'Restricted module viewed';
 $string['eventcoursestarted'] = 'Course started';
 $string['eventcourseupdated'] = 'Course updated';
 $string['eventcoursesectioncreated'] = 'Course section created';
@@ -855,6 +850,7 @@ $string['eventemailfailed'] = 'Email failed to send';
 $string['eventmycoursesviewed'] = 'My courses viewed';
 $string['eventname'] = 'Event name';
 $string['eventrecentactivityviewed'] = 'Recent activity viewed';
+$string['eventrestrictedsectionviewed'] = 'Restricted section viewed';
 $string['eventsearchindexed'] = 'Search data indexed';
 $string['eventsearchresultsviewed'] = 'Search results viewed';
 $string['eventsectionviewed'] = 'Section viewed';
@@ -1053,6 +1049,7 @@ $string['hidesection'] = 'Hide section {$a}';
 $string['hidesettings'] = 'Hide settings';
 $string['hideshowblocks'] = 'Hide or show blocks';
 $string['hidepopoverwindow'] = 'Hide popover window';
+$string['hidex'] = 'Hide {$a}';
 $string['highlight'] = 'Highlight';
 $string['highlighted'] = 'Highlighted';
 $string['highlightoff'] = 'Unhighlight';
@@ -1074,6 +1071,7 @@ $string['htmlformat'] = 'Pretty HTML format';
 $string['changedpassword'] = 'Changed password';
 $string['changepassword'] = 'Change password';
 $string['changessaved'] = 'Changes saved';
+$string['chartlabel'] = 'Label';
 $string['check'] = 'Check';
 $string['checkactual'] = 'Actual';
 $string['checkerror'] = 'Error getting result of check \'{$a}\'. Check the browser console for more information.';
@@ -1122,6 +1120,17 @@ $string['idnumbermod_help'] = 'Setting an ID number provides a way of identifyin
 For gradable activities, the ID number can also be set in the gradebook, though it can only be edited on the activity settings page.';
 $string['idnumbertaken'] = 'This ID number is already taken';
 $string['imagealt'] = 'Picture description';
+$string['imagealtdescription'] = 'How would you describe this image to someone who cannot see it?';
+$string['imagealternativetext'] = 'Alternative text';
+$string['imagecustomsize'] = 'Custom';
+$string['imagedecorative'] = 'Decorative image';
+$string['imagedecorative_help'] = 'Select if alternative text description isn\'t required for this image.';
+$string['imagedetails'] = 'Image details';
+$string['imageheight'] = 'Height';
+$string['imagesize'] = 'Image size';
+$string['imagesizehint'] = 'Width and height adjust together to keep the original proportions.';
+$string['imagesizeoriginal'] = 'Original';
+$string['imagewidth'] = 'Width';
 $string['import'] = 'Import';
 $string['importdata'] = 'Import course data';
 $string['importdataexported'] = 'Exported data from \'from\' course successfully.<br /> Continue to import into your \'to\' course.';
@@ -1243,23 +1252,44 @@ $string['loggedinasguest'] = 'You are currently using guest access';
 $string['loggedinnot'] = 'You are not logged in.';
 $string['login'] = 'Log in';
 $string['loginactivity'] = 'Login activity';
+$string['loginagain'] = 'Log in again';
 $string['loginalready'] = 'You are already logged in';
 $string['loginas'] = 'Log in as';
+$string['loginasguest'] = 'Log in as guest';
 $string['loginaspasswordexplain'] = '<p>You must enter the special "loginas password" to use this feature.<br />If you do not know it, ask your server administrator.</p>';
+$string['logindonthaveaccount'] = 'Don\'t have an account?';
+$string['loginenterpassword'] = 'Enter your password';
+$string['loginenterusernameoremail'] = 'Enter your username or email';
 $string['login_failure_logs'] = 'Login failure logs';
+$string['loginforgotpassword'] = 'Forgot password?';
 $string['loginguest'] = 'Access as a guest';
+$string['logininvalidlogindetail'] = 'Your login info may be incorrect. Please try again.';
+$string['logininvalidlogintitle'] = 'Unable to log in';
+$string['loginpaneltagline'] = 'You\'re part of a global learning community';
+$string['loginrequired'] = 'Login required';
+$string['loginseparatoror'] = 'OR';
 $string['loginsite'] = 'Log in to the site';
+$string['loginstartsignup'] = 'Sign up';
+$string['loginstatcountries'] = 'countries';
+$string['loginstatcountries_value'] = '200+';
+$string['loginstatsites'] = 'sites';
+$string['loginstatsites_value'] = '150K';
+$string['loginstatusers'] = 'users';
+$string['loginstatusers_value'] = '500M';
 $string['loginsteps'] = 'For full access to this site, you first need to create an account.';
 $string['loginstepsnone'] = '<p>Hi!</p>
 <p>For full access to courses you\'ll need to create yourself an account.</p>
 <p>All you need to do is make up a username and password and use it in the form on this page!</p>
 <p>If someone else has already chosen your username then you\'ll have to try again using a different username.</p>';
 $string['loginto'] = 'Log in to {$a}';
-$string['loginagain'] = 'Log in again';
-$string['loginrequired'] = 'Login required';
+$string['loginwelcomeback'] = 'Welcome back';
+$string['loginwelcomedescription'] = 'Your learning journey starts here. Access courses, connect with peers, and achieve your goals.';
+$string['loginwelcometitle'] = 'Welcome to Moodle';
+$string['loginwith'] = 'Log in with {$a}';
 $string['logoof'] = 'Logo of {$a}';
 $string['logout'] = 'Log out';
 $string['logoutconfirm'] = 'Do you really want to log out?';
+$string['logoutconfirmtitle'] = 'Log out?';
 $string['logs'] = 'Logs';
 $string['logtoomanycourses'] = '[ <a href="{$a->url}">more</a> ]';
 $string['logtoomanyusers'] = '[ <a href="{$a->url}">more</a> ]';
@@ -1332,10 +1362,16 @@ $string['messageprovider:messagecontactrequests'] = 'Message contact requests no
 $string['messageprovider:newlogin'] = 'New login notifications';
 $string['messageprovider:notices'] = 'Notices about minor problems';
 $string['messageprovider:notices_help'] = 'These are notices that an administrator might be interested in seeing.';
+$string['messageprovider:oauth2clientsecretcreated'] = 'OAuth 2 client secret created';
+$string['messageprovider:personalaccesstokencreated'] = 'Personal access token created on your account';
+$string['messageprovider:personalaccesstokenexpiry'] = 'Personal access token expiry';
 $string['messageprovider:infected'] = 'Antivirus failure notifications.';
 $string['messageprovider:insights'] = 'Insights generated by prediction models';
 $string['messageprovider:instantmessage'] = 'Personal messages between users';
 $string['messageprovider:instantmessage_help'] = 'This section configures what happens to messages that are sent to you directly from other users on this site.';
+$string['messageprovider:oauth2_secret_expired'] = 'OAuth 2 client secret expired notification';
+$string['messageprovider:oauth2_secret_expiry_warning'] = 'OAuth 2 client secret expiry warnings';
+$string['messageprovider:registrationreportingpaused'] = 'Site registration reporting paused';
 $string['messageprovider:reportbuilderschedule'] = 'Custom report builder schedules';
 $string['messageprovider:failedtaskmaxdelay'] = 'Task reaches its maximum fail delay';
 $string['messageselect'] = 'Select this user as a message recipient';
@@ -1370,8 +1406,6 @@ $string['missingteacher'] = 'Must choose something';
 $string['missingurl'] = 'Missing URL';
 $string['missingusername'] = 'Missing username';
 $string['moddoesnotsupporttype'] = 'Module {$a->modname} does not support uploads of type {$a->type}';
-$string['modhidden'] = 'Availability';
-$string['modhidden_help'] = '* Hide on course page: Not available to students. This module cannot be shown to students.';
 $string['modhide'] = 'Hide';
 $string['modshow'] = 'Show';
 $string['modvisible'] = 'Availability';
@@ -1397,38 +1431,6 @@ $string['moodledocslink'] = 'Documentation for this page';
 $string['moodleversion'] = 'Moodle version';
 $string['moodlerelease'] = 'Moodle release';
 $string['moodleservicesandsupport'] = 'Services and support';
-$string['moodlenet:cannotconnecttoserver'] = 'Cannot connect to MoodleNet server';
-$string['moodlenet:columnname'] = 'Name';
-$string['moodlenet:columnsenddate'] = 'Send date';
-$string['moodlenet:columnsendstatus'] = 'Send status';
-$string['moodlenet:columntype'] = 'Type';
-$string['moodlenet:configoauthservice'] = 'Select a MoodleNet OAuth 2 service to enable sharing to that MoodleNet site. If the service doesn\'t exist yet, you will need to <a href="{$a}">create</a> it.';
-$string['moodlenet:deletedactivity'] = 'Deleted activity';
-$string['moodlenet:deletedcourse'] = 'Deleted course';
-$string['moodlenet:eventresourceexported'] = 'Resource exported';
-$string['moodlenet:gotomoodlenet'] = 'Go to MoodleNet drafts';
-$string['moodlenet:issuerisnotauthorized'] = 'MoodleNet issuer is not authorised';
-$string['moodlenet:issuerisnotenabled'] = 'MoodleNet issuer is not enabled';
-$string['moodlenet:issuerisnotset'] = 'MoodleNet issuer is not set at site administration';
-$string['moodlenet:nosharedresources'] = 'There are no shared resources to display at this time.';
-$string['moodlenet:outboundsettings'] = 'MoodleNet outbound settings';
-$string['moodlenet:sharenoticeactivity'] = 'This activity is being shared with MoodleNet as a resource.';
-$string['moodlenet:sharenoticecourse'] = 'This course is being shared with MoodleNet as a resource.';
-$string['moodlenet:sharenoticepartial'] = 'The selected activities are being shared with MoodleNet as a resource.';
-$string['moodlenet:sharenoticepartialactivitynumber'] = '{$a} activities will be included in the course.';
-$string['moodlenet:sharefailtitle'] = 'Something went wrong';
-$string['moodlenet:sharefailtext'] = 'There was an error sharing your content to MoodleNet.<br>Please try again later.';
-$string['moodlenet:sharefailtextwithsitesupport'] = 'There was an error sharing your content to MoodleNet.<br>Please try again later or <a href="{$a}">contact site support</a>.';
-$string['moodlenet:sharefilesizelimitexceeded'] = 'The size of the resource being shared ({$a->filesize} bytes) exceeds the limit of {$a->filesizelimit} bytes.';
-$string['moodlenet:shareprogress'] = 'MoodleNet share progress';
-$string['moodlenet:shareprogressinfo'] = 'The list shows courses and activities you have shared to MoodleNet.<br>Click the resource name to view in MoodleNet.';
-$string['moodlenet:sharesuccesstitle'] = 'Saved to MoodleNet drafts';
-$string['moodlenet:sharesuccesstext'] = "Almost done! Visit your drafts in MoodleNet to finish sharing your content.";
-$string['moodlenet:sharetomoodlenet'] = 'Share to MoodleNet';
-$string['moodlenet:sharingstatus'] = 'Sharing to MoodleNet';
-$string['moodlenet:sharinglargefile'] = "Large files can take some time.";
-$string['moodlenet:sharingto'] = 'Sharing to: ';
-$string['moodlenet:packagingandsending'] = 'Packaging your file and sending to MoodleNet...';
 $string['more'] = 'more';
 $string['morehelp'] = 'More help';
 $string['morehelpaboutmodule'] = 'More help about the {$a} activity';
@@ -1527,10 +1529,10 @@ An account has been created for you at \'{$a->sitename}\'.
 
 (You will be prompted to change your password when you log in for the first time.)
 
-To start using \'{$a->sitename}\', log in at
-   {$a->link}
 
-If you need help, contact the site administrator,
+<a href="{$a->link}">Click to log in</a> and start using \'{$a->sitename}\'.
+
+If you need help, contact the site administrator.
 {$a->signoff}';
 $string['newusers'] = 'New users';
 $string['newwindow'] = 'New window';
@@ -1622,6 +1624,15 @@ $string['numweeks'] = '{$a} weeks';
 $string['numwords'] = '{$a} words';
 $string['numyear'] = '{$a} year';
 $string['numyears'] = '{$a} years';
+$string['oauth2:confirmscopes:alreadygranted'] = 'You have already granted {$a->clientname} access to:';
+$string['oauth2:confirmscopes:beforelist'] = 'When you allow this access, {$a->clientname} will be able to:';
+$string['oauth2:confirmscopes:clientaccesstitle'] = '{$a->clientname} wants to access your {$a->sitename} account.';
+$string['oauth2:confirmscopes:makesureyoutrust'] = 'Make sure you trust {$a->clientname}.';
+$string['oauth2:confirmscopes:moodleaccount'] = 'To make changes at any time, go to your <a href="{$a->profilelink}">{$a->sitename} account</a>.';
+$string['oauth2:continueasuser'] = 'Continue as {$a}';
+$string['oauth2:continueasuser:changeuser'] = 'Change user';
+$string['oauth2:continueasuserinfo'] = 'You are currently logged in as {$a}';
+$string['oauth2:passwordexpiredexternal'] = 'Your password has expired and must be changed on an external site before you can sign in. Once you have changed it, return to {$a} and start signing in again.';
 $string['ok'] = 'OK';
 $string['oldpassword'] = 'Current password';
 $string['olduserdirectory'] = 'This is the OLD users directory, and is no longer needed. You may safely delete it. The files it contains have been copied to the NEW user directory.';
@@ -1667,6 +1678,54 @@ $string['passwordpolicynomatch'] = 'Your current password no longer matches the 
    {$a}';
 $string['passwordsdiffer'] = 'These passwords do not match';
 $string['passwordset'] = 'Your password has been set.';
+$string['pat_copied'] = 'Copied to clipboard';
+$string['pat_copytoken'] = 'Copy';
+$string['pat_create'] = 'Create token';
+$string['pat_creatednoticebody'] = '<p>A personal access token called "{$a->name}" was created on your account on {$a->sitename}. It expires on {$a->expiry}.</p>
+<p>If you didn\'t create it, revoke it now on your <a href="{$a->url}">Personal access tokens</a> page and change your password.</p>';
+$string['pat_creatednoticesubject'] = 'New personal access token "{$a}" created on your account';
+$string['pat_createdwarning'] = 'This secret is shown only once. Copy it now - it can\'t be retrieved again after you leave the page.';
+$string['pat_createheading'] = 'Create a personal access token';
+$string['pat_createintro'] = 'Give the token a name and description so you can recognise it later, choose what it can access, and set when it expires. You won\'t be able to change these settings once the token is created.';
+$string['pat_delete'] = 'Delete';
+$string['pat_deleteactivewarning'] = 'This token is active and may be in use. Deleting it revokes access immediately, any application using it will stop working right away. This cannot be undone.';
+$string['pat_deleteconfirm'] = 'Delete "{$a}"?';
+$string['pat_deleted'] = 'Token deleted';
+$string['pat_deleteexpiredwarning'] = 'This token already expired and can no longer be used. Deleting it just removes it from your list. This cannot be undone.';
+$string['pat_description'] = 'Description';
+$string['pat_expirednoticebody'] = '<p>Your personal access token "{$a->name}" for {$a->sitename} expired on {$a->expiry}. Anything still using it can no longer connect.</p>
+<p>If you still need access, create a new token on your <a href="{$a->url}">Personal access tokens</a> page.</p>';
+$string['pat_expirednoticesubject'] = 'Personal access token "{$a}" has expired';
+$string['pat_expiringnoticebody'] = '<p>Your personal access token "{$a->name}" for {$a->sitename} expires on {$a->expiry}. After that, anything using it can no longer connect.</p>
+<p>To keep access, create a replacement on your <a href="{$a->url}">Personal access tokens</a> page before then.</p>';
+$string['pat_expiringnoticesubject'] = 'Personal access token "{$a}" expires soon';
+$string['pat_expiringsoon'] = 'Expires within {$a} days';
+$string['pat_expiry'] = 'Expiry date';
+$string['pat_expiry1month'] = '1 month';
+$string['pat_expiry1year'] = '1 year';
+$string['pat_expiry2months'] = '2 months';
+$string['pat_expiry3months'] = '3 months';
+$string['pat_expiry7days'] = '7 days';
+$string['pat_ip'] = 'IP: {$a}';
+$string['pat_lastaccess'] = 'Last access';
+$string['pat_lastaccessip'] = 'Last access IP';
+$string['pat_name'] = 'Name';
+$string['pat_never'] = 'Never';
+$string['pat_neverused'] = 'Never used';
+$string['pat_newtoken'] = 'Your new token: {$a}';
+$string['pat_none'] = 'You have no personal access tokens.';
+$string['pat_revoke'] = 'Revoke';
+$string['pat_revokeconfirm'] = 'Revoke "{$a}"?';
+$string['pat_revoked'] = 'Token revoked';
+$string['pat_scopes'] = 'Scopes';
+$string['pat_scopesinfo'] = 'The token can only do what its scopes allow.';
+$string['pat_status'] = 'Status';
+$string['pat_statusactive'] = 'Active';
+$string['pat_statusexpired'] = 'Expired';
+$string['pat_timecreated'] = 'Created';
+$string['pat_timecreated_help'] = 'Creation dates and times are displayed in your preferred time zone ({$a}).';
+$string['pat_validuntil'] = 'Valid until';
+$string['pat_validuntil_help'] = 'The token stops working at this moment. Expiry dates and times are displayed in your preferred time zone ({$a}).';
 $string['path'] = 'Path';
 $string['pathnotexists'] = 'Path doesn\'t exist in your server!';
 $string['pathslasherror'] = 'The path can\'t end with a slash.';
@@ -1682,6 +1741,8 @@ $string['periodending'] = 'Period ending ({$a})';
 $string['perpage'] = 'Per page';
 $string['perpagea'] = 'Per page: {$a}';
 $string['personal'] = 'Personal';
+$string['personalaccesstokens'] = 'Personal access tokens';
+$string['personalaccesstokensintro'] = 'Tokens let external applications act on your behalf using the web services API.<br>Anyone with a token can do anything you can do within its selected scopes, so keep tokens private and delete any you no longer use.';
 $string['personalprofile'] = 'Personal profile';
 $string['phone'] = 'Phone';
 $string['phone1'] = 'Phone';
@@ -1750,14 +1811,6 @@ $string['privacy:metadata:log:module'] = 'module';
 $string['privacy:metadata:log:time'] = 'The time when the action took place';
 $string['privacy:metadata:log:url'] = 'The URL related to the event';
 $string['privacy:metadata:log:userid'] = 'The ID of the user who performed the action';
-$string['privacy:metadata:moodlenet_share_progress'] = 'MoodleNet share progress details';
-$string['privacy:metadata:moodlenet_share_progress:type'] = 'The type of share that was performed';
-$string['privacy:metadata:moodlenet_share_progress:courseid'] = 'The associated course ID';
-$string['privacy:metadata:moodlenet_share_progress:cmid'] = 'The associated course module ID';
-$string['privacy:metadata:moodlenet_share_progress:userid'] = 'The user that performed the share';
-$string['privacy:metadata:moodlenet_share_progress:timecreated'] = 'The time the share was performed';
-$string['privacy:metadata:moodlenet_share_progress:resourceurl'] = 'The returned URL from MoodleNet after a successful share';
-$string['privacy:metadata:moodlenet_share_progress:status'] = 'The resulting status of the share';
 $string['privacy:metadata:oauth2_refresh_token'] = 'Refresh token used in OAuth 2.0 communication';
 $string['privacy:metadata:oauth2_refresh_token:issuerid'] = 'The ID of the issuer to which the token corresponds';
 $string['privacy:metadata:oauth2_refresh_token:scopehash'] = 'The ID of the user to whom the token corresponds';
@@ -1765,6 +1818,16 @@ $string['privacy:metadata:oauth2_refresh_token:token'] = 'The refresh token for 
 $string['privacy:metadata:oauth2_refresh_token:timecreated'] = 'The time when the token was created';
 $string['privacy:metadata:oauth2_refresh_token:timemodified'] = 'The time when the token was last updated';
 $string['privacy:metadata:oauth2_refresh_token:userid'] = 'The ID of the user to whom the token corresponds';
+$string['privacy:metadata:oauth2_server_client_access_tokens'] = 'The OAuth 2.0 access tokens used for communication with external services';
+$string['privacy:metadata:oauth2_server_client_access_tokens:userid'] = 'The ID of the user who owns the access token';
+$string['privacy:metadata:oauth2_server_client_auth_codes'] = 'The OAuth 2.0 authorisation codes used for communication with external services';
+$string['privacy:metadata:oauth2_server_client_auth_codes:userid'] = 'The ID of the user who owns the authorisation code';
+$string['privacy:metadata:oauth2_server_client_granted_scopes'] = 'The OAuth 2.0 granted scopes used for communication with external services';
+$string['privacy:metadata:oauth2_server_client_granted_scopes:userid'] = 'The ID of the user who owns the granted scopes';
+$string['privacy:metadata:rest_api_tokens'] = 'Personal access tokens used for communication with external services';
+$string['privacy:metadata:rest_api_tokens:lastaccessed'] = 'The time a personal access token was last used to authenticate a request';
+$string['privacy:metadata:rest_api_tokens:lastaccessip'] = 'The IP address a personal access token was last used from';
+$string['privacy:metadata:rest_api_tokens:userid'] = 'The ID of the user who owns a personal access token';
 $string['privacy:metadata:shortlink'] = 'Shortlink URL details';
 $string['privacy:metadata:shortlink:shortcode'] = 'The shortcode to use for the shortlink';
 $string['privacy:metadata:shortlink:userid'] = 'The ID of the user associated with the shortlink';
@@ -2080,6 +2143,7 @@ $string['showreports_help'] = 'Allow students to view their own activity reports
 $string['showsettings'] = 'Show settings';
 $string['showtheselogs'] = 'Show these logs';
 $string['showthishelpinlanguage'] = 'Show this help in language: {$a}';
+$string['showx'] = 'Show {$a}';
 $string['schedule'] = 'Schedule';
 $string['sidepanel'] = 'Side panel';
 $string['signoutofotherservices'] = 'Log out of all web apps';
@@ -2219,6 +2283,8 @@ $string['targetrole'] = 'Target role';
 $string['teacheronly'] = 'for the {$a} only';
 $string['teacherroles'] = '{$a} roles';
 $string['teachers'] = 'Teachers';
+$string['telemetrytraceidfooterlink'] = 'Telemetry trace';
+$string['telemetrytraceidfooterlinkcopied'] = 'The telemetry trace ID has been copied to your clipboard. You can now paste it in the support form or anywhere else you need.';
 $string['textcopiedtoclipboard'] = 'Text copied to clipboard';
 $string['textediting'] = 'Text editor';
 $string['textediting_help'] = 'If an HTML editor such as Atto or TinyMCE is selected, text input areas will have a toolbar with buttons for easily adding content.
@@ -2309,6 +2375,8 @@ $string['unfinished'] = 'Unfinished';
 $string['unknowncategory'] = 'Unknown category';
 $string['unknownerror'] = 'Unknown error';
 $string['unknownuser'] = 'Unknown user';
+$string['unknown_scope_description'] = 'A placeholder scope used when the server does not know about a requested scope.';
+$string['unknown_scope_summary'] = 'Unknown scope';
 $string['unlimited'] = 'Unlimited';
 $string['unpacking'] = 'Unpacking {$a}';
 $string['unsafepassword'] = 'Unsafe password - try something else';
@@ -2512,3 +2580,10 @@ $string['activities_help'] = 'Activities, such as forums, quizzes and wikis, ena
 $string['hiddensections_help'] = 'Hidden sections can be displayed to students as \'not available\' on the course page, or kept completely hidden.';
 $string['maxsectionslimit'] = 'Cannot create new section as it would exceed the maximum number of sections allowed for this course ({$a}).';
 $string['resources_help'] = 'Resource types enable almost any kind of web content to be inserted into the course.';
+
+// Deprecated since Moodle 5.3.
+$string['modhidden'] = 'Availability';
+$string['modhidden_help'] = '* Hide on course page: Not available to students. This module cannot be shown to students.';
+
+// Deprecated since Moodle 6.0.
+$string['deletecheckfull'] = 'Are you sure you want to delete user {$a}, including data such as profile details, enrolments, group and cohort membership and some user activity data?';

@@ -26,7 +26,6 @@
 defined('MOODLE_INTERNAL') || die();
 
 require_once(__DIR__ . '/../lib.php');
-require_once(__DIR__ . '/../../testing/classes/util.php');
 require_once(__DIR__ . '/behat_command.php');
 require_once(__DIR__ . '/behat_config_manager.php');
 
@@ -45,7 +44,7 @@ use Behat\Mink\Exception\ExpectationException;
  * @copyright 2013 David Monllaó
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class behat_util extends testing_util {
+class behat_util extends \core\test\testing_util {
 
     /**
      * The behat test site fullname and shortname.
@@ -104,7 +103,7 @@ class behat_util extends testing_util {
         $user->lastname = 'User';
         $user->city = 'Perth';
         $user->country = 'AU';
-        user_update_user($user, false);
+        \core\user::update_user($user, false);
 
         // Disable email message processor.
         $DB->set_field('message_processors', 'enabled', '0', array('name' => 'email'));
@@ -169,6 +168,16 @@ class behat_util extends testing_util {
                 file_put_contents("{$dirname}/{$direction}.css", $css);
             }
         }
+
+        // Build the editor content CSS.
+        $editorthemes = theme_build_editor_css_for_themes($themeconfigs, ['ltr'], true, $mtraceprogress);
+        foreach ($editorthemes as $themename => $themedata) {
+            $dirname = "{$storageroot}/{$themename}";
+            check_dir_exists($dirname);
+            foreach ($themedata as $direction => $css) {
+                file_put_contents("{$dirname}/editor-{$direction}.css", $css);
+            }
+        }
     }
 
     /**
@@ -217,7 +226,6 @@ class behat_util extends testing_util {
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         $result = curl_exec($ch);
         $statuscode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
 
         if ($statuscode !== 200 || empty($result) || (!$result = json_decode($result, true))) {
 
@@ -423,6 +431,7 @@ class behat_util extends testing_util {
 
         filter_manager::reset_caches();
 
+        \core_customfield\handler::reset_caches();
         \core_reportbuilder\manager::reset_caches();
 
         // Reset course and module caches.
@@ -471,6 +480,14 @@ class behat_util extends testing_util {
                 if (file_exists($cssfile)) {
                     $themeconfig->set_css_content_cache(file_get_contents($cssfile));
                 }
+
+                $editorcssfile = "{$dirname}/editor-{$direction}.css";
+                if (file_exists($editorcssfile)) {
+                    // Match the cache key of the editor CSS served by theme/styles.php.
+                    $themeconfig->force_svg_use(true);
+                    $themeconfig->set_rtl_mode($direction === 'rtl');
+                    $themeconfig->set_editor_css_content_cache(file_get_contents($editorcssfile));
+                }
             }
         }
     }
@@ -486,7 +503,7 @@ class behat_util extends testing_util {
         $posixexists = function_exists('posix_isatty');
 
         // Make sure this step is only used with interactive terminal (if detected).
-        if ($posixexists && !@posix_isatty(STDOUT)) {
+        if ($posixexists && !@posix_isatty(STDOUT) && getenv('MOODLE_BEHAT_RUNNING_IN_TTY') !== '1') {
             throw new ExpectationException('Break point should only be used with interactive terminal.', $session);
         }
 
@@ -520,15 +537,23 @@ class behat_util extends testing_util {
         $accessibility = empty(behat_config_manager::get_behat_run_config_value('axe')) ? 'No' : 'Yes';
         $scssdeprecations = empty(behat_config_manager::get_behat_run_config_value('scss-deprecations')) ? 'No' : 'Yes';
         $icondeprecations = empty(behat_config_manager::get_behat_run_config_value('no-icon-deprecations')) ? 'Yes' : 'No';
+        $colourmode = behat_config_manager::get_behat_run_config_value('colourmode') ?: 'Theme default';
 
         $siteinfo .= <<<EOF
 Run optional tests:
 - Accessibility: {$accessibility}
 - SCSS deprecations: {$scssdeprecations}
 - Icon deprecations: {$icondeprecations}
+- Colour mode: {$colourmode}
 
 EOF;
 
         return $siteinfo;
+    }
+
+
+    #[\Override]
+    protected static function get_framework() {
+        return 'behat';
     }
 }

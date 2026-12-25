@@ -26,12 +26,12 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'qtype_calculatedsimple';
-$plugin->version   = 2025100600;
+$plugin->version   = 2026100500;
 
-$plugin->requires  = 2025092600;
+$plugin->requires  = 2026100200;
 $plugin->dependencies = [
-    'qtype_numerical'  => 2025092600,
-    'qtype_calculated' => 2025092600,
+    'qtype_numerical'  => 2026100200,
+    'qtype_calculated' => 2026100200,
 ];
 
 $plugin->maturity  = MATURITY_STABLE;

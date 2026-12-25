@@ -20,6 +20,7 @@ use core\router\response_handler;
 use core\tests\router\route_testcase;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\ServerRequest;
+use Psr\Http\Message\ResponseInterface;
 
 /**
  * Tests for the payload response.
@@ -27,9 +28,9 @@ use GuzzleHttp\Psr7\ServerRequest;
  * @package    core
  * @copyright  Andrew Lyons <andrew@nicols.co.uk>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \core\router\schema\response\payload_response
- * @covers     \core\router\schema\response\abstract_response
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core\router\schema\response\payload_response::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\core\router\schema\response\abstract_response::class)]
 final class payload_response_test extends route_testcase {
     public function test_get_payload(): void {
         $request = new ServerRequest('GET', 'http://example.com/example/endpoint');
@@ -76,6 +77,6 @@ final class payload_response_test extends route_testcase {
 
         // Note: The standardisation itself is tested elsewhere.
         $response = $handler->standardise_response($payload);
-        $this->assertInstanceOf(Response::class, $response);
+        $this->assertInstanceOf(ResponseInterface::class, $response);
     }
 }

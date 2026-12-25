@@ -25,5 +25,5 @@
 defined('MOODLE_INTERNAL') || die;
 
 $plugin->component = 'booktool_importhtml'; // Full name of the plugin (used for diagnostics)
-$plugin->version   = 2025100600; // The current plugin version (Date: YYYYMMDDXX).
-$plugin->requires  = 2025092600; // Requires this Moodle version.
+$plugin->version   = 2026100500; // The current plugin version (Date: YYYYMMDDXX).
+$plugin->requires  = 2026100200; // Requires this Moodle version.

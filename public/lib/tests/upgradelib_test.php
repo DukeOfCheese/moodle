@@ -23,6 +23,9 @@
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use aiplacement_editor\tests\aiactions\custom_action;
+use core_ai\aiactions\generate_text;
+
 defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
@@ -33,6 +36,17 @@ require_once($CFG->dirroot . '/calendar/tests/helpers.php');
 /**
  * Tests various classes and functions in upgradelib.php library.
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('check_mod_assignment')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('upgrade_add_item_to_usermenu')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('moodle_needs_upgrading')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('upgrade_started')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('upgrade_set_timeout')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('upgrade_change_binary_column_to_int')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('check_aurora_version')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('moodlenet_migrate_profile_field')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('upgrade_migrate_classic_theme_to_boost')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('upgrade_penalty_calculation_freeze')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('upgrade_ai_migrate_action_names')]
 final class upgradelib_test extends advanced_testcase {
 
     /**
@@ -777,11 +791,11 @@ final class upgradelib_test extends advanced_testcase {
     /**
      * Test that objects in serialized strings will be changed over to stdClass.
      *
-     * @dataProvider serialized_strings_dataprovider
      * @param string $initialstring The initial serialized setting.
      * @param bool $expectededited If the string is expected to be edited.
      * @param string $expectedresult The expected serialized setting to be returned.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('serialized_strings_dataprovider')]
     public function test_upgrade_fix_serialized_objects($initialstring, $expectededited, $expectedresult): void {
         list($edited, $resultstring) = upgrade_fix_serialized_objects($initialstring);
         $this->assertEquals($expectededited, $edited);
@@ -1357,7 +1371,6 @@ final class upgradelib_test extends advanced_testcase {
     /**
      * Test the check_mod_assignment check if mod_assignment is still used.
      *
-     * @covers ::check_mod_assignment
      * @return void
      */
     public function test_check_mod_assignment_is_used(): void {
@@ -1424,10 +1437,8 @@ calendar,core_calendar|/calendar/view.php?view=month',
 
     /**
      * Test the functionality of the {@link upgrade_add_item_to_usermenu()} function.
-     *
-     * @covers ::upgrade_add_item_to_usermenu
-     * @dataProvider usermenu_items_dataprovider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('usermenu_items_dataprovider')]
     public function test_upgrade_add_item_to_usermenu(string $initialmenu, string $newmenuitem, string $expectedmenu): void {
         global $CFG;
 
@@ -1507,8 +1518,6 @@ calendar,core_calendar|/calendar/view.php?view=month',
 
     /**
      * Test the upgrade status check alongside the outageless flags.
-     *
-     * @covers ::moodle_needs_upgrading
      */
     public function test_moodle_upgrade_check_outageless(): void {
         global $CFG;
@@ -1530,8 +1539,6 @@ calendar,core_calendar|/calendar/view.php?view=month',
 
     /**
      * Test the upgrade status check alongside the outageless flags.
-     *
-     * @covers ::upgrade_started
      */
     public function test_moodle_start_upgrade_outageless(): void {
         global $CFG;
@@ -1554,8 +1561,6 @@ calendar,core_calendar|/calendar/view.php?view=month',
 
     /**
      * Test the upgrade timeout setter alongside the outageless flags.
-     *
-     * @covers ::upgrade_set_timeout
      */
     public function test_moodle_set_upgrade_timeout_outageless(): void {
         global $CFG;
@@ -1578,10 +1583,6 @@ calendar,core_calendar|/calendar/view.php?view=month',
 
     /**
      * Test the components of the upgrade process being run outageless.
-     *
-     * @covers ::moodle_needs_upgrading
-     * @covers ::upgrade_started
-     * @covers ::upgrade_set_timeout
      */
     public function test_upgrade_components_with_outageless(): void {
         global $CFG;
@@ -1640,14 +1641,13 @@ calendar,core_calendar|/calendar/view.php?view=month',
     /**
      * Unit test for {@see upgrade_change_binary_column_to_int()}.
      *
-     * @dataProvider upgrade_change_binary_column_to_int_provider
-     * @covers ::upgrade_change_binary_column_to_int()
      * @param int $type The field type.
      * @param string|null $length The field length.
      * @param bool $expectedresult Whether the conversion succeeded.
      * @param bool $expecexception Whether to expect an exception.
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('upgrade_change_binary_column_to_int_provider')]
     public function test_upgrade_change_binary_column_to_int(
         int $type,
         ?string $length,
@@ -1706,8 +1706,6 @@ calendar,core_calendar|/calendar/view.php?view=month',
 
     /**
      * Test for upgrade script replacing full urls with relative urls in defaulthomepage setting
-     *
-     * @covers ::upgrade_change_binary_column_to_int()
      */
     public function test_upgrade_store_relative_url_sitehomepage(): void {
         global $CFG;
@@ -1734,8 +1732,6 @@ calendar,core_calendar|/calendar/view.php?view=month',
 
     /**
      * Test the check_aurora_version check when the Moodle instance is not using Amazon Aurora as a database architecture.
-     *
-     * @covers ::check_aurora_version
      */
     public function test_check_aurora_version_is_not_used(): void {
         global $CFG;
@@ -1749,8 +1745,6 @@ calendar,core_calendar|/calendar/view.php?view=month',
 
     /**
      * Test the check_aurora_version check when the Moodle instance is using Amazon Aurora as a database architecture.
-     *
-     * @covers ::check_aurora_version
      */
     public function test_check_aurora_version_is_used(): void {
         global $CFG;
@@ -1762,5 +1756,631 @@ calendar,core_calendar|/calendar/view.php?view=month',
         $this->assertInstanceOf(environment_results::class, check_aurora_version($result));
         $this->assertEquals('Aurora compatibility', $result->getInfo());
         $this->assertFalse($result->getStatus());
+    }
+
+    /**
+     * Test moodlenet_migrate_profile_field creates category, field and migrates data.
+     */
+    public function test_moodlenet_migrate_profile_field(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+
+        $dbman = $DB->get_manager();
+        $table = new xmldb_table('user');
+        $field = new xmldb_field('moodlenetprofile', XMLDB_TYPE_CHAR, '255', null, null, null, null, 'city');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        $generator = $this->getDataGenerator();
+        $user1 = $generator->create_user(); // Normal value.
+        $user2 = $generator->create_user(); // Empty string.
+        $user3 = $generator->create_user(); // Not set.
+
+        // Run migration with no MoodleNet data: no category/field should be created.
+        moodlenet_migrate_profile_field();
+        $this->assertFalse($DB->record_exists('user_info_category', ['name' => 'MoodleNet']));
+        $this->assertFalse($DB->record_exists('user_info_field', ['shortname' => 'moodlenetprofile']));
+
+        // Set moodlenetprofile values.
+        $DB->set_field('user', 'moodlenetprofile', '@user1@moodlenet.org', ['id' => $user1->id]);
+        $DB->set_field('user', 'moodlenetprofile', '', ['id' => $user2->id]);
+
+        // Run the migration.
+        moodlenet_migrate_profile_field();
+
+        // Verify that the MoodleNet category was created.
+        $category = $DB->get_record('user_info_category', ['name' => 'MoodleNet']);
+        $this->assertNotEmpty($category);
+
+        // Verify that the moodlenetprofile custom profile field was created.
+        $field = $DB->get_record('user_info_field', [
+            'shortname' => 'moodlenetprofile',
+            'categoryid' => $category->id,
+        ]);
+        $this->assertNotEmpty($field);
+        $this->assertEquals('MoodleNet profile ID', $field->name);
+        $this->assertEquals('text', $field->datatype);
+
+        // Verify that only one record was migrated (non-empty value only).
+        $userinfodata = $DB->get_records('user_info_data', ['fieldid' => $field->id]);
+        $this->assertCount(1, $userinfodata);
+
+        // User 1: Verify that the moodlenetprofile value was migrated correctly.
+        $data1 = $DB->get_record('user_info_data', [
+            'userid' => $user1->id,
+            'fieldid' => $field->id,
+        ]);
+        $this->assertEquals('@user1@moodlenet.org', $data1->data);
+
+        // User 2: Verify that no data was created because the value is an empty string.
+        $data2 = $DB->get_record('user_info_data', [
+            'userid' => $user2->id,
+            'fieldid' => $field->id,
+        ]);
+        $this->assertFalse($data2);
+
+        // User 3: Verify that no data was created because no value was set.
+        $data3 = $DB->get_record('user_info_data', [
+            'userid' => $user3->id,
+            'fieldid' => $field->id,
+        ]);
+        $this->assertFalse($data3);
+
+        // Re-run migration to confirm that it does not create duplicates.
+        moodlenet_migrate_profile_field();
+        $this->assertCount(1, $DB->get_records('user_info_data', ['fieldid' => $field->id]));
+    }
+
+    /**
+     * Test migration of compatible Classic settings and files to Boost.
+     */
+    public function test_upgrade_migrate_classic_theme_to_boost(): void {
+        $this->resetAfterTest();
+
+        $systemcontext = context_system::instance();
+        $fs = get_file_storage();
+
+        set_config('theme', 'classic');
+
+        set_config('unaddableblocks', 'calendar_month,html', 'theme_classic');
+        set_config('preset', 'custompreset.scss', 'theme_classic');
+        set_config('brandcolor', '#112233', 'theme_classic');
+        set_config('presetfiles', 'classicpresetfilesvalue', 'theme_classic');
+        set_config('backgroundimage', 'classicbackgroundvalue', 'theme_classic');
+        set_config('loginbackgroundimage', 'classicloginbackgroundvalue', 'theme_classic');
+        set_config('scsspre', '/* classic scss pre */', 'theme_classic');
+        set_config('scss', '/* classic scss */', 'theme_classic');
+
+        set_config('unaddableblocks', 'oldblocks', 'theme_boost');
+        set_config('preset', 'oldpreset.scss', 'theme_boost');
+        set_config('brandcolor', '#aabbcc', 'theme_boost');
+        set_config('presetfiles', 'oldpresetfiles', 'theme_boost');
+        set_config('backgroundimage', 'oldbackground', 'theme_boost');
+        set_config('loginbackgroundimage', 'oldloginbackground', 'theme_boost');
+        set_config('scsspre', '/* boost scss pre */', 'theme_boost');
+        set_config('scss', '/* boost scss */', 'theme_boost');
+
+        $sourcefiles = [
+            'preset' => 'custompreset.scss',
+            'backgroundimage' => 'background.jpg',
+            'loginbackgroundimage' => 'loginbackground.jpg',
+        ];
+
+        foreach ($sourcefiles as $filearea => $filename) {
+            $fs->create_file_from_string([
+                'contextid' => $systemcontext->id,
+                'component' => 'theme_classic',
+                'filearea' => $filearea,
+                'itemid' => 0,
+                'filepath' => '/',
+                'filename' => $filename,
+            ], "classic {$filearea}");
+
+            $fs->create_file_from_string([
+                'contextid' => $systemcontext->id,
+                'component' => 'theme_boost',
+                'filearea' => $filearea,
+                'itemid' => 0,
+                'filepath' => '/',
+                'filename' => "old_{$filename}",
+            ], "old boost {$filearea}");
+        }
+
+        upgrade_migrate_classic_theme_to_boost();
+
+        $this->assertEquals('boost', get_config('core', 'theme'));
+
+        // The Classic value is migrated with the Boost default unaddable blocks appended.
+        $this->assertEquals('calendar_month,html,navigation,settings,course_list',
+            get_config('theme_boost', 'unaddableblocks'));
+        $this->assertEquals('#112233', get_config('theme_boost', 'brandcolor'));
+        $this->assertEquals('classicbackgroundvalue', get_config('theme_boost', 'backgroundimage'));
+        $this->assertEquals('classicloginbackgroundvalue', get_config('theme_boost', 'loginbackgroundimage'));
+
+        $this->assertEquals('/* classic scss pre */', get_config('theme_boost', 'scsspre'));
+        $this->assertEquals('/* classic scss */', get_config('theme_boost', 'scss'));
+
+        // Presets are theme-specific SCSS and are never migrated, so the Boost preset
+        // setting and files must be untouched.
+        $this->assertEquals('oldpreset.scss', get_config('theme_boost', 'preset'));
+        $this->assertEquals('oldpresetfiles', get_config('theme_boost', 'presetfiles'));
+        $files = $fs->get_area_files($systemcontext->id, 'theme_boost', 'preset', 0, 'id', false);
+        $this->assertCount(1, $files);
+        $this->assertEquals('old_custompreset.scss', reset($files)->get_filename());
+
+        foreach (['backgroundimage', 'loginbackgroundimage'] as $filearea) {
+            $filename = $sourcefiles[$filearea];
+            $files = $fs->get_area_files($systemcontext->id, 'theme_boost', $filearea, 0, 'id', false);
+            $this->assertCount(1, $files);
+
+            $file = reset($files);
+            $this->assertEquals($filename, $file->get_filename());
+            $this->assertEquals("classic {$filearea}", $file->get_content());
+        }
+    }
+
+    /**
+     * Test that Boost settings and files are kept when Classic was never customised.
+     */
+    public function test_upgrade_migrate_classic_theme_to_boost_unmodified_classic(): void {
+        $this->resetAfterTest();
+
+        $systemcontext = context_system::instance();
+        $fs = get_file_storage();
+
+        set_config('theme', 'classic');
+
+        // Classic settings stored with their default values, as saved by visiting the settings page.
+        set_config('unaddableblocks', '', 'theme_classic');
+        set_config('preset', 'default.scss', 'theme_classic');
+
+        // Existing Boost customisations which must survive the migration.
+        set_config('unaddableblocks', 'boostblocks', 'theme_boost');
+        set_config('preset', 'boostpreset.scss', 'theme_boost');
+        set_config('scss', '/* boost scss */', 'theme_boost');
+        set_config('backgroundimage', '/boostbackground.jpg', 'theme_boost');
+        $fs->create_file_from_string([
+            'contextid' => $systemcontext->id,
+            'component' => 'theme_boost',
+            'filearea' => 'backgroundimage',
+            'itemid' => 0,
+            'filepath' => '/',
+            'filename' => 'boostbackground.jpg',
+        ], 'boost background');
+
+        upgrade_migrate_classic_theme_to_boost();
+
+        $this->assertEquals('boost', get_config('core', 'theme'));
+
+        // Classic default values must not overwrite the Boost customisations.
+        $this->assertEquals('boostblocks', get_config('theme_boost', 'unaddableblocks'));
+        $this->assertEquals('boostpreset.scss', get_config('theme_boost', 'preset'));
+        $this->assertEquals('/* boost scss */', get_config('theme_boost', 'scss'));
+
+        // Boost files are kept when Classic has none of its own.
+        $this->assertEquals('/boostbackground.jpg', get_config('theme_boost', 'backgroundimage'));
+        $files = $fs->get_area_files($systemcontext->id, 'theme_boost', 'backgroundimage', 0, 'id', false);
+        $this->assertCount(1, $files);
+        $this->assertEquals('boostbackground.jpg', reset($files)->get_filename());
+    }
+
+    /**
+     * Test migration helper no-op behaviour when Classic is not the active site theme.
+     */
+    public function test_upgrade_migrate_classic_theme_to_boost_non_classic_theme(): void {
+        $this->resetAfterTest();
+
+        $systemcontext = context_system::instance();
+        $fs = get_file_storage();
+
+        set_config('theme', 'boost');
+        set_config('preset', 'classicpreset.scss', 'theme_classic');
+
+        set_config('preset', 'existingboost.scss', 'theme_boost');
+        $fs->create_file_from_string([
+            'contextid' => $systemcontext->id,
+            'component' => 'theme_classic',
+            'filearea' => 'preset',
+            'itemid' => 0,
+            'filepath' => '/',
+            'filename' => 'classicpreset.scss',
+        ], 'classic preset');
+        $fs->create_file_from_string([
+            'contextid' => $systemcontext->id,
+            'component' => 'theme_boost',
+            'filearea' => 'preset',
+            'itemid' => 0,
+            'filepath' => '/',
+            'filename' => 'existingboost.scss',
+        ], 'boost preset');
+
+        upgrade_migrate_classic_theme_to_boost();
+
+        $this->assertEquals('existingboost.scss', get_config('theme_boost', 'preset'));
+
+        $files = $fs->get_area_files($systemcontext->id, 'theme_boost', 'preset', 0, 'id', false);
+        $this->assertCount(1, $files);
+        $this->assertEquals('existingboost.scss', reset($files)->get_filename());
+    }
+
+    /**
+     * Test that courses affected by MDL-88407 are frozen during upgrade.
+     */
+    public function test_upgrade_penalty_calculation_freeze(): void {
+        global $CFG;
+
+        $this->resetAfterTest();
+
+        require_once($CFG->libdir . '/db/upgradelib.php');
+
+        // Course 1: default multiplier/offset, legacy-corrupted rawgrade (mark 70 - penalty 20 = 50,
+        // ignoring multiplier/offset entirely) - the stored rawgrade (50) differs from the
+        // authoritative mark (70), so this is affected.
+        $course1 = $this->getDataGenerator()->create_course();
+        $this->create_penalised_assignment_grade(
+            $course1->id,
+            $this->getDataGenerator()->create_user()->id,
+            multfactor: 1.0,
+            plusfactor: 0.0,
+            rawgrade: 50.0,
+            deductedmark: 20.0,
+            finalgrade: 50.0,
+            authoritativegrade: 70.0,
+        );
+
+        // Course 2: non-default multiplier/offset, no penalty deducted - not affected.
+        $course2 = $this->getDataGenerator()->create_course();
+        $this->create_penalised_assignment_grade(
+            $course2->id,
+            $this->getDataGenerator()->create_user()->id,
+            multfactor: 2.0,
+            plusfactor: 5.0,
+            rawgrade: 50.0,
+            deductedmark: 0.0,
+            finalgrade: 105.0,
+            authoritativegrade: 50.0,
+        );
+
+        // Course 3: non-default multiplier/offset, legacy-corrupted rawgrade (mark 32.5 * 2 + 5 - 20 =
+        // 50, ignoring the deduction) - the stored rawgrade (50) differs from the authoritative mark
+        // (32.5), so this is affected.
+        $course3 = $this->getDataGenerator()->create_course();
+        $this->create_penalised_assignment_grade(
+            $course3->id,
+            $this->getDataGenerator()->create_user()->id,
+            multfactor: 2.0,
+            plusfactor: 5.0,
+            rawgrade: 50.0,
+            deductedmark: 20.0,
+            finalgrade: 105.0,
+            authoritativegrade: 32.5,
+        );
+
+        upgrade_penalty_calculation_freeze();
+
+        $this->assertEquals(20260808, $CFG->{'gradebook_calculations_freeze_' . $course1->id});
+        $this->assertTrue(empty($CFG->{'gradebook_calculations_freeze_' . $course2->id}));
+        $this->assertEquals(20260808, $CFG->{'gradebook_calculations_freeze_' . $course3->id});
+
+        // Running the script again for an already-frozen course must not overwrite the existing value.
+        set_config('gradebook_calculations_freeze_' . $course3->id, 20150627);
+        upgrade_penalty_calculation_freeze();
+        $this->assertEquals(20150627, $CFG->{'gradebook_calculations_freeze_' . $course3->id});
+
+        // Running the script for a single course only must not affect other courses.
+        set_config('gradebook_calculations_freeze_' . $course3->id, null);
+        $course4 = $this->getDataGenerator()->create_course();
+        $this->create_penalised_assignment_grade(
+            $course4->id,
+            $this->getDataGenerator()->create_user()->id,
+            multfactor: 3.0,
+            plusfactor: 1.0,
+            rawgrade: 50.0,
+            deductedmark: 15.0,
+            finalgrade: 151.0,
+            authoritativegrade: 64 / 3,
+        );
+
+        upgrade_penalty_calculation_freeze($course4->id);
+        $this->assertTrue(empty($CFG->{'gradebook_calculations_freeze_' . $course3->id}));
+        $this->assertEquals(20260808, $CFG->{'gradebook_calculations_freeze_' . $course4->id});
+    }
+
+    /**
+     * Create an Assignment grade item with a single user's grade_grade, with full control over the
+     * stored rawgrade, deductedmark and finalgrade.
+     *
+     * @param int $courseid The course id.
+     * @param int $userid The graded user id.
+     * @param float $multfactor The grade item's multiplier.
+     * @param float $plusfactor The grade item's offset.
+     * @param float $rawgrade The stored rawgrade.
+     * @param float $deductedmark The mark deducted from the grade as a penalty.
+     * @param float $finalgrade The stored finalgrade.
+     * @param float $authoritativegrade The mark stored in Assignment's assign_grades table for the
+     *        student's latest attempt, used to compare against the stored rawgrade.
+     * @return grade_item The Assignment's grade item.
+     */
+    private function create_penalised_assignment_grade(
+        int $courseid,
+        int $userid,
+        float $multfactor,
+        float $plusfactor,
+        float $rawgrade,
+        float $deductedmark,
+        float $finalgrade,
+        float $authoritativegrade,
+    ): grade_item {
+        global $DB;
+
+        $assign = $this->getDataGenerator()->create_module('assign', [
+            'course' => $courseid,
+            'grade' => 200,
+        ]);
+
+        $DB->insert_record('assign_submission', [
+            'assignment' => $assign->id,
+            'userid' => $userid,
+            'attemptnumber' => 0,
+            'latest' => 1,
+        ]);
+        $DB->insert_record('assign_grades', [
+            'assignment' => $assign->id,
+            'userid' => $userid,
+            'attemptnumber' => 0,
+            'grade' => $authoritativegrade,
+        ]);
+
+        $gradeitem = grade_item::fetch([
+            'courseid' => $courseid,
+            'itemtype' => 'mod',
+            'itemmodule' => 'assign',
+            'iteminstance' => $assign->id,
+            'itemnumber' => 0,
+        ]);
+        $gradeitem->multfactor = $multfactor;
+        $gradeitem->plusfactor = $plusfactor;
+        $gradeitem->update();
+
+        $grade = $gradeitem->get_grade($userid, true);
+        $grade->rawgrade = $rawgrade;
+        $grade->deductedmark = $deductedmark;
+        $grade->finalgrade = $finalgrade;
+        $grade->update();
+
+        return $gradeitem;
+    }
+
+    /**
+     * Test that a course is frozen when an Assignment's stored rawgrade happens to match the authoritative
+     * mark, but the fixed calculation would produce a different finalgrade.
+     *
+     * This covers the case where comparing rawgrade with the authoritative mark alone would miss a
+     * legacy-corrupted grade.
+     */
+    public function test_upgrade_penalty_calculation_freeze_assignment_precision(): void {
+        global $CFG;
+
+        $this->resetAfterTest();
+
+        require_once($CFG->libdir . '/db/upgradelib.php');
+
+        $user = $this->getDataGenerator()->create_user();
+
+        // Course 1: The rawgrade coincidentally matches the authoritative mark, but the fixed calculation produces
+        // a different finalgrade, so the course must still be frozen.
+        $course1 = $this->getDataGenerator()->create_course();
+        $this->create_penalised_assignment_grade(
+            $course1->id,
+            $user->id,
+            multfactor: 1.0,
+            plusfactor: 20.0,
+            rawgrade: 50.0,
+            deductedmark: 20.0,
+            finalgrade: 70.0,
+            authoritativegrade: 50.0,
+        );
+
+        // Course 2: The stored grade already matches the fixed calculation, so the course must not be frozen.
+        $course2 = $this->getDataGenerator()->create_course();
+        $this->create_penalised_assignment_grade(
+            $course2->id,
+            $user->id,
+            multfactor: 1.0,
+            plusfactor: 20.0,
+            rawgrade: 50.0,
+            deductedmark: 20.0,
+            finalgrade: 50.0,
+            authoritativegrade: 50.0,
+        );
+
+        // Course 3: The rawgrade differs from the authoritative mark, so the primary Assignment check must freeze
+        // the course.
+        $course3 = $this->getDataGenerator()->create_course();
+        $this->create_penalised_assignment_grade(
+            $course3->id,
+            $user->id,
+            multfactor: 2.0,
+            plusfactor: 5.0,
+            rawgrade: 85.0,
+            deductedmark: 20.0,
+            finalgrade: 175.0,
+            authoritativegrade: 50.0,
+        );
+
+        upgrade_penalty_calculation_freeze();
+
+        $this->assertEquals(20260808, $CFG->{'gradebook_calculations_freeze_' . $course1->id});
+        $this->assertFalse(isset($CFG->{'gradebook_calculations_freeze_' . $course2->id}));
+        $this->assertEquals(20260808, $CFG->{'gradebook_calculations_freeze_' . $course3->id});
+    }
+
+    /**
+     * Test that an overridden Assignment grade does not cause its course to be frozen.
+     *
+     * Overridden grades are skipped by grade_item::regrade_final_grades(), so a mismatch between
+     * finalgrade and the fixed calculation cannot cause a grade change during regrading.
+     */
+    public function test_upgrade_penalty_calculation_freeze_skips_overridden_grade(): void {
+        global $CFG, $DB;
+
+        $this->resetAfterTest();
+
+        require_once($CFG->libdir . '/db/upgradelib.php');
+
+        $course = $this->getDataGenerator()->create_course();
+        $gradeitem = $this->create_penalised_assignment_grade(
+            $course->id,
+            $this->getDataGenerator()->create_user()->id,
+            multfactor: 1.0,
+            plusfactor: 0.0,
+            rawgrade: 50.0,
+            deductedmark: 20.0,
+            // A teacher-overridden finalgrade that does not match what the fixed formula would
+            // recompute ((50 - 20) * 1 + 0 = 30) - this must not be mistaken for legacy corruption.
+            finalgrade: 60.0,
+            authoritativegrade: 50.0,
+        );
+        $DB->set_field('grade_grades', 'overridden', time(), ['itemid' => $gradeitem->id]);
+
+        upgrade_penalty_calculation_freeze();
+
+        $this->assertTrue(empty($CFG->{'gradebook_calculations_freeze_' . $course->id}));
+    }
+
+    /**
+     * Test that a scale-graded Assignment item does not cause its course to be frozen, even when its
+     * stored rawgrade differs from the authoritative mark.
+     */
+    public function test_upgrade_penalty_calculation_freeze_skips_non_value_gradetype(): void {
+        global $CFG, $DB;
+
+        $this->resetAfterTest();
+
+        require_once($CFG->libdir . '/db/upgradelib.php');
+
+        $course = $this->getDataGenerator()->create_course();
+        $gradeitem = $this->create_penalised_assignment_grade(
+            $course->id,
+            $this->getDataGenerator()->create_user()->id,
+            multfactor: 1.0,
+            plusfactor: 0.0,
+            rawgrade: 85.0,
+            deductedmark: 20.0,
+            finalgrade: 175.0,
+            // A rawgrade genuinely different from the authoritative mark - would freeze the course
+            // if not for the gradetype exclusion below.
+            authoritativegrade: 50.0,
+        );
+        $DB->set_field('grade_items', 'gradetype', GRADE_TYPE_SCALE, ['id' => $gradeitem->id]);
+
+        upgrade_penalty_calculation_freeze();
+
+        $this->assertTrue(empty($CFG->{'gradebook_calculations_freeze_' . $course->id}));
+    }
+
+    /**
+     * Test that an Assignment grade with no finalgrade yet does not cause its course to be frozen,
+     * even when its stored rawgrade differs from the authoritative mark.
+     */
+    public function test_upgrade_penalty_calculation_freeze_skips_null_finalgrade(): void {
+        global $CFG, $DB;
+
+        $this->resetAfterTest();
+
+        require_once($CFG->libdir . '/db/upgradelib.php');
+
+        $course = $this->getDataGenerator()->create_course();
+        $gradeitem = $this->create_penalised_assignment_grade(
+            $course->id,
+            $this->getDataGenerator()->create_user()->id,
+            multfactor: 1.0,
+            plusfactor: 0.0,
+            rawgrade: 85.0,
+            deductedmark: 20.0,
+            finalgrade: 175.0,
+            // A rawgrade genuinely different from the authoritative mark - would freeze the course
+            // if not for the null-finalgrade exclusion below.
+            authoritativegrade: 50.0,
+        );
+        $DB->set_field('grade_grades', 'finalgrade', null, ['itemid' => $gradeitem->id]);
+
+        upgrade_penalty_calculation_freeze();
+
+        $this->assertTrue(empty($CFG->{'gradebook_calculations_freeze_' . $course->id}));
+    }
+
+    /**
+     * Test migration of registered actions, placement settings, and course module settings.
+     */
+    public function test_upgrade_ai_migrate_action_names(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $clock = $this->mock_clock_with_frozen();
+        $user = self::getDataGenerator()->create_user();
+
+        $DB->insert_record('ai_action_register', (object) [
+            'actionname' => 'generate_text',
+            'actionid' => 741,
+            'success' => 0,
+            'userid' => $user->id,
+            'contextid' => \context_system::instance()->id,
+            'provider' => 'aiprovider_openai',
+            'timecreated' => $clock->time(),
+        ]);
+        $DB->insert_record('ai_action_register', (object) [
+            'actionname' => 'custom_action',
+            'actionid' => 742,
+            'success' => 0,
+            'userid' => $user->id,
+            'contextid' => \context_system::instance()->id,
+            'provider' => 'aiprovider_openai',
+            'timecreated' => $clock->time(),
+        ]);
+
+        set_config('generate_text', 1, 'aiplacement_editor');
+        set_config('custom_action', 1, 'aiplacement_editor');
+        set_config('enabledactions', json_encode([generate_text::class => 0]), 'aiplacement_editor');
+
+        $course = self::getDataGenerator()->create_course();
+        $module = self::getDataGenerator()->create_module('forum', ['course' => $course->id]);
+        $DB->set_field(
+            'course_modules',
+            'enabledaiactions',
+            json_encode(['generate_text' => 1]),
+            ['id' => $module->cmid],
+        );
+
+        upgrade_ai_migrate_action_names([
+            'aiprovider_openai' => [custom_action::class],
+            'aiplacement_editor' => [custom_action::class, generate_text::class],
+        ]);
+
+        $this->assertSame(
+            generate_text::class,
+            $DB->get_field('ai_action_register', 'actionname', ['actionid' => 741]),
+        );
+        $this->assertSame(
+            custom_action::class,
+            $DB->get_field('ai_action_register', 'actionname', ['actionid' => 742]),
+        );
+
+        $this->assertSame(
+            [
+                generate_text::class => 0,
+                custom_action::class => 1,
+            ],
+            json_decode(get_config('aiplacement_editor', 'enabledactions'), true),
+        );
+        $this->assertFalse(get_config('aiplacement_editor', 'generate_text'));
+        $this->assertFalse(get_config('aiplacement_editor', 'custom_action'));
+
+        $this->assertSame(
+            [generate_text::class => 1],
+            json_decode($DB->get_field('course_modules', 'enabledaiactions', ['id' => $module->cmid]), true),
+        );
     }
 }

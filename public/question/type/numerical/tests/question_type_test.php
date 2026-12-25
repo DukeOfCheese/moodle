@@ -34,10 +34,9 @@ require_once($CFG->dirroot . '/question/type/numerical/edit_numerical_form.php')
  * @package    qtype_numerical
  * @copyright  2006 The Open University
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- *
- * @covers \question_type
- * @covers \qtype_numerical
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\question_type::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\qtype_numerical::class)]
 final class question_type_test extends \advanced_testcase {
     protected $tolerance = 0.00000001;
     protected $qtype;
@@ -102,7 +101,7 @@ final class question_type_test extends \advanced_testcase {
             $q->id => array(
                 13 => new question_possible_response('42 m (41.5..42.5)', 1),
                 14 => new question_possible_response('*', 0.1),
-                null => question_possible_response::no_response()
+                '' => question_possible_response::no_response(),
             ),
         ), $this->qtype->get_possible_responses($q));
     }
@@ -116,7 +115,7 @@ final class question_type_test extends \advanced_testcase {
                 13 => new question_possible_response('42 m (41.5..42.5)', 1),
                 0 => new question_possible_response(
                         get_string('didnotmatchanyanswer', 'question'), 0),
-                null => question_possible_response::no_response()
+                '' => question_possible_response::no_response(),
             ),
         ), $this->qtype->get_possible_responses($q));
     }

@@ -39,6 +39,7 @@ $string['autonumbering_help'] = 'Enables or disables automated numbers for each 
 $string['availableforallcourses'] = 'Available for all courses';
 $string['average'] = 'Average';
 $string['bold'] = 'Bold';
+$string['browseresponses'] = 'Browse responses';
 $string['calendarend'] = '{$a} closes';
 $string['calendarstart'] = '{$a} opens';
 $string['cannotaccess'] = 'You can only access this feedback from a course';
@@ -133,6 +134,7 @@ $string['feedback:viewreports'] = 'View reports';
 $string['feedbackupdated'] = 'Feedback updated.';
 $string['file'] = 'File';
 $string['filter_by_course'] = 'Filter by course';
+$string['gotoallresponses'] = 'Go to all responses';
 $string['handling_error'] = 'Error occurred in feedback module action handling';
 $string['hide_no_select_option'] = 'Hide the "Not selected" option';
 $string['horizontal'] = 'Horizontal';
@@ -179,15 +181,15 @@ $string['messageprovider:message'] = 'Feedback reminder';
 $string['messageprovider:submission'] = 'Feedback notifications';
 $string['mode'] = 'Mode';
 $string['modulename'] = 'Feedback';
-$string['modulename_help'] = '###### Key features
-- Build surveys with a variety of question types, including multiple choice, scales, and open text
-- Collect responses anonymously or with names
-- View responses as a summary, a detailed analysis, or by individual student
+$string['modulename_help'] = '#### Key features
+* Build surveys with a variety of question types, including multiple choice, scales, and open text
+* Collect responses anonymously or with names
+* View responses as a summary, a detailed analysis, or by individual student
 
-###### Ways to use it
-- Check for expectations and previous knowledge before starting a course
-- Run an end-of-course evaluation to gather student feedback
-- Provide a safe, anonymous way for students to report concerns';
+#### Ways to use it
+* Check for expectations and previous knowledge before starting a course
+* Run an end-of-course evaluation to gather student feedback
+* Provide a safe, anonymous way for students to report concerns';
 $string['modulename_link'] = 'mod/feedback/view';
 $string['modulename_summary'] = 'Create custom surveys using different question types.';
 $string['modulenameplural'] = 'Feedback';
@@ -206,13 +208,13 @@ $string['name'] = 'Name';
 $string['name_required'] = 'Name required';
 $string['nameandlabelformat'] = '({$a->label}) {$a->name}';
 $string['next_page'] = 'Next page';
+$string['nextresponse'] = 'Next response';
 $string['no_handler'] = 'No action handler exists for';
 $string['no_itemlabel'] = 'No label';
 $string['no_itemname'] = 'No itemname';
 $string['no_items_available_yet'] = 'No questions have been set up yet';
 $string['non_anonymous'] = 'User\'s name will be logged and shown with answers';
 $string['non_anonymous_entries'] = 'Non anonymous entries ({$a})';
-$string['non_respondents_students'] = 'Non-respondent students ({$a})';
 $string['not_completed_yet'] = 'Not completed yet';
 $string['not_started'] = 'Not started';
 $string['no_templates_available_yet'] = 'No templates available yet';
@@ -237,6 +239,7 @@ $string['position'] = 'Position';
 $string['previous_page'] = 'Previous page';
 $string['previewquestions'] = 'Preview questions';
 $string['previewtemplate'] = 'Previewing \'{$a}\' template';
+$string['prevresponse'] = 'Previous response';
 $string['privacy:metadata:completed'] = 'A record of the submissions to the feedback';
 $string['privacy:metadata:completed:anonymousresponse'] = 'Whether the submission is to be used anonymously.';
 $string['privacy:metadata:completed:timemodified'] = 'The time when the submission was last modified.';
@@ -312,3 +315,6 @@ $string['public'] = 'Public';
 
 // Deprecated since Moodle 5.2.
 $string['selected_dump'] = 'Selected indexes of $SESSION variable are dumped below:';
+
+// Deprecated since Moodle 6.0.
+$string['non_respondents_students'] = 'Non-respondent students ({$a})';

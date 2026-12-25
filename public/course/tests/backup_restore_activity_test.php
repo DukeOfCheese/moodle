@@ -23,9 +23,9 @@ use backup;
  * @package   core_course
  * @copyright 2022 The Open University
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers \backup_module_structure_step
- * @covers \restore_module_structure_step
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\backup_module_structure_step::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\restore_module_structure_step::class)]
 final class backup_restore_activity_test extends \advanced_testcase {
     /**
      * Load the backup and restore classes.
@@ -52,7 +52,7 @@ final class backup_restore_activity_test extends \advanced_testcase {
         $page = $generator->create_module('page', ['course' => $course->id, 'lang' => 'en']);
 
         // Duplicate the page.
-        $newpagecm = duplicate_module($course, get_fast_modinfo($course)->get_cm($page->cmid));
+        $newpagecm = \core_courseformat\formatactions::cm($course)->duplicate($page->cmid);
 
         // Verify the settings of the duplicated activity.
         $this->assertEquals('en', $newpagecm->lang);

@@ -298,10 +298,16 @@ class mod_workshop_renderer extends plugin_renderer_base {
             'aria-labelledby' => 'mod_workshop-userplanheading',
             'aria-describedby' => 'mod_workshop-userplanaccessibilitytitle',
         ));
-        $o .= html_writer::span(get_string('userplanaccessibilitytitle', 'workshop', $numberofphases),
-            'accesshide', array('id' => 'mod_workshop-userplanaccessibilitytitle'));
-        $o .= html_writer::link('#mod_workshop-userplancurrenttasks', get_string('userplanaccessibilityskip', 'workshop'),
-            array('class' => 'accesshide'));
+        $o .= html_writer::span(
+            get_string('userplanaccessibilitytitle', 'workshop', $numberofphases),
+            'visually-hidden',
+            ['id' => 'mod_workshop-userplanaccessibilitytitle']
+        );
+        $o .= html_writer::link(
+            '#mod_workshop-userplancurrenttasks',
+            get_string('userplanaccessibilityskip', 'workshop'),
+            ['class' => 'visually-hidden']
+        );
         foreach ($plan->phases as $phasecode => $phase) {
             $o .= html_writer::start_tag('dl', array('class' => 'phase'));
             $actions = '';
@@ -321,7 +327,13 @@ class mod_workshop_renderer extends plugin_renderer_base {
                         } else {
                             $icon = new pix_icon('i/marker', get_string('switchphase'.$phasecode, 'mod_workshop'));
                         }
-                        $actions .= $this->output->action_icon($action->url, $icon, null, null, true);
+                        $actions .= $this->output->action_icon(
+                            $action->url,
+                            $icon,
+                            null,
+                            ['class' => 'action-icon ms-0 ps-0'],
+                            true
+                        );
                     }
                 }
             }
@@ -435,7 +447,7 @@ class mod_workshop_renderer extends plugin_renderer_base {
         }
 
         $table = new html_table();
-        $table->attributes['class'] = 'grading-report table-striped table-hover';
+        $table->attributes['class'] = 'grading-report table table-striped table-hover';
 
         $sortbyfirstname = $this->helper_sortable_heading(get_string('firstname'), 'firstname', $options->sortby, $options->sorthow);
         $sortbylastname = $this->helper_sortable_heading(get_string('lastname'), 'lastname', $options->sortby, $options->sorthow);
@@ -985,10 +997,10 @@ class mod_workshop_renderer extends plugin_renderer_base {
                 $accessibilitytext .= get_string('tasktodo', 'workshop') . ' ';
             }
             if (is_null($task->link)) {
-                $title = html_writer::tag('span', $accessibilitytext, array('class' => 'accesshide'));
+                $title = html_writer::tag('span', $accessibilitytext, ['class' => 'visually-hidden']);
                 $title .= $task->title;
             } else {
-                $title = html_writer::tag('span', $accessibilitytext, array('class' => 'accesshide'));
+                $title = html_writer::tag('span', $accessibilitytext, ['class' => 'visually-hidden']);
                 $title .= html_writer::link($task->link, $task->title);
             }
             $title = $this->output->container($title, 'title');

@@ -13,16 +13,6 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
-
-/**
- * Tests for the \core_course\task\course_delete_modules class.
- *
- * @package    core
- * @subpackage course
- * @copyright  2021 Tomo Tsuyuki <tomotsuyuki@catalyst-au.net>
- * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers \core_course\task\course_delete_modules
- */
 namespace core_course;
 
 /**
@@ -33,10 +23,11 @@ namespace core_course;
  * @copyright  2021 Tomo Tsuyuki <tomotsuyuki@catalyst-au.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_course\task\course_delete_modules::class)]
 final class course_delete_modules_test extends \advanced_testcase {
 
     /**
-     * Test to have a no message for usual process.
+     * Test course module deletion and repeated task execution.
      */
     public function test_delete_module_execution(): void {
         $this->resetAfterTest();
@@ -62,7 +53,14 @@ final class course_delete_modules_test extends \advanced_testcase {
         $removaltask->set_custom_data($data);
         $removaltask->execute();
 
-        // The module has deleted from the course.
+        // The module has been deleted from the course.
+        $coursedmodules = get_course_mods($course->id);
+        $this->assertCount(0, $coursedmodules);
+
+        // Execute the task again, just to be sure we arn't holding onto old stuff now.
+        $removaltask->execute();
+
+        // The module remains deleted from the course.
         $coursedmodules = get_course_mods($course->id);
         $this->assertCount(0, $coursedmodules);
     }

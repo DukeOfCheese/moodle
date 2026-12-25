@@ -60,11 +60,18 @@ function core_myprofile_navigation(core_user\output\myprofile\tree $tree, $user,
     // Add core nodes.
     // Full profile node.
     if (!empty($course)) {
-        if (user_can_view_profile($user, null, $usercontext)) {
+        if (\core\user::can_view_profile($user, null, $usercontext)) {
             $url = new moodle_url('/user/profile.php', array('id' => $user->id));
             $node = new core_user\output\myprofile\node('miscellaneous', 'fullprofile', get_string('fullprofile'), null, $url);
             $tree->add_node($node);
         }
+    }
+
+    // Tags link.
+    if (!empty($CFG->usetags) && isloggedin() && !isguestuser()) {
+        $url = new moodle_url('/tag/search.php');
+        $node = new core_user\output\myprofile\node('miscellaneous', 'tags', get_string('tags'), null, $url);
+        $tree->add_node($node);
     }
 
     // Edit profile.
@@ -80,7 +87,7 @@ function core_myprofile_navigation(core_user\output\myprofile\tree $tree, $user,
                    || ($iscurrentuser && has_capability('moodle/user:editownprofile', $systemcontext))) {
             $userauthplugin = false;
             if (!empty($user->auth)) {
-                $userauthplugin = get_auth_plugin($user->auth);
+                $userauthplugin = \core\di::get(\core\authentication::class)->get_plugin($user->auth);
             }
             if ($userauthplugin && $userauthplugin->can_edit_profile()) {
                 $url = $userauthplugin->edit_profile_url();
@@ -162,12 +169,6 @@ function core_myprofile_navigation(core_user\output\myprofile\tree $tree, $user,
         }
         $node = new core_user\output\myprofile\node('contact', 'email', get_string('email'),
             null, null, $maildisplay);
-        $tree->add_node($node);
-    }
-
-    if (!isset($hiddenfields['moodlenetprofile']) && $user->moodlenetprofile) {
-        $node = new core_user\output\myprofile\node('contact', 'moodlenetprofile', get_string('moodlenetprofile', 'user'), null,
-                null, $user->moodlenetprofile);
         $tree->add_node($node);
     }
 

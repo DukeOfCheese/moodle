@@ -43,16 +43,16 @@ final class mail_test extends \advanced_testcase {
     use mod_forum_tests_generator_trait;
 
     /**
-     * @var \phpunit_message_sink
+     * @var \core\test\phpunit\message_sink
      */
     protected $messagesink;
 
     /**
-     * @var \phpunit_mailer_sink
+     * @var \core\test\phpunit\phpmailer_sink
      */
     protected $mailsink;
 
-    /** @var \phpunit_event_sink */
+    /** @var \core\test\phpunit\event_sink */
     protected $eventsink;
 
     public function setUp(): void {
@@ -1088,9 +1088,9 @@ final class mail_test extends \advanced_testcase {
     /**
      * Verify forum emails body using templates to generate the expected results.
      *
-     * @dataProvider forum_post_email_templates_provider
      * @param array $data provider samples.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('forum_post_email_templates_provider')]
     public function test_forum_post_email_templates($data): void {
         global $DB;
 

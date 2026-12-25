@@ -16,8 +16,11 @@
 
 namespace core;
 
+use core\context\course;
+use core\context\module;
 use core_question\local\bank\question_bank_helper;
 use mod_quiz\quiz_settings;
+use PHPUnit\Framework\Attributes\DataProvider;
 use question_bank;
 
 defined('MOODLE_INTERNAL') || die();
@@ -39,6 +42,23 @@ require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
  * @copyright  2006 The Open University
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('question_category_delete_safe')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('question_delete_context')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('question_save_from_deletion')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('get_question_options')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('question_move_question_tags_to_new_context')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('question_categorylist')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('question_categorylist_parents')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('question_move_questions_to_category')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('idnumber_exist_in_question_category')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('is_latest')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('delete_question_bank_entry')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('get_question_bank_entry')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('get_question_version')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('get_next_version')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('question_move_category_to_context')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('move_question_set_references')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('question_page_type_list')]
 final class questionlib_test extends \advanced_testcase {
 
     /**
@@ -53,9 +73,9 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * Generate a course and question bank module instance for use in test cases, and return the bank context.
-     * @return \core\context\module
+     * @return module
      */
-    protected function create_course_and_question_bank(): \core\context\module {
+    protected function create_course_and_question_bank(): module {
         $course = self::getDataGenerator()->create_course();
         $qbank = self::getDataGenerator()->create_module('qbank', ['course' => $course->id]);
         return \context_module::instance($qbank->cmid);
@@ -360,9 +380,8 @@ final class questionlib_test extends \advanced_testcase {
      * This function tests the question_category_delete_safe function.
      *
      * @param bool $coursedeletion If true, simulate calling question_category_delete_safe as part of deletion of the whole course.
-     * @dataProvider delete_category_parameters
-     * @covers ::question_category_delete_safe
      */
+    #[DataProvider('delete_category_parameters')]
     public function test_question_category_delete_safe(bool $coursedeletion): void {
         global $DB;
         $this->resetAfterTest(true);
@@ -404,6 +423,75 @@ final class questionlib_test extends \advanced_testcase {
     }
 
     /**
+     * This function tests the question_category_delete_safe function when the context of
+     * the question category no longer exists (orphaned category).
+     *
+     * When using the script admin/cli/fix_orphaned_question_categories the context of
+     * a question category is missing: the questions should be rescued to the site-level
+     * question bank instead of throwing a fatal error.
+     */
+    public function test_question_catetory_delete_safe_orphaned(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        [, , , $qcat, $questions] = $this->setup_quiz_and_questions();
+
+        // Simulate an orphaned question category by deleting the context from the database directly,
+        // bypassing Moodle's context cleanup so the category still references the now-missing context.
+        $DB->delete_records('context', ['id' => $qcat->contextid]);
+        \context_helper::reset_caches();
+
+        $sink = $this->redirectEvents();
+
+        // Calling question_category_delete_safe on an orphaned category must not throw an exception.
+        question_category_delete_safe($qcat);
+
+        // Verify event question_moved is triggered for systemcontext.
+        $events = $sink->get_events();
+
+        // Reset expected debugging call caused by missing context.
+        $this->resetDebugging();
+
+        $questionmovedevents = array_filter($events, function ($event) {
+            return $event->get_data()['eventname'] === '\core\event\question_moved';
+        });
+
+        $this->assertCount(1, $questionmovedevents);
+        $questionmovedevent = reset($questionmovedevents);
+        $this->assertEquals(SITEID, $questionmovedevent->get_data()['contextid']);
+
+        // Verify category deleted.
+        $criteria = ['id' => $qcat->id];
+        $this->assertEquals(0, $DB->count_records('question_categories', $criteria));
+
+        // Verify questions deleted or moved out of the deleted category.
+        $this->assert_category_contains_questions($qcat->id, 0);
+
+        // Verify question not deleted – it must have been rescued to the site-level question bank.
+        $criteria = ['id' => $questions[0]->id];
+        $savedquestion = $DB->get_record_sql(
+            "SELECT q.*, qbe.questioncategoryid
+               FROM {question} q
+                    JOIN {question_versions} qv ON qv.questionid = q.id
+                    JOIN {question_bank_entries} qbe ON qv.questionbankentryid = qbe.id",
+            $criteria
+        );
+        $this->assertNotEmpty($savedquestion);
+
+        // Verify question now sits in a system qbank at site level (fallback when context is missing).
+        $this->assertNotEquals($qcat->id, $savedquestion->questioncategoryid);
+        $newcategory = $DB->get_record('question_categories', ['id' => $savedquestion->questioncategoryid], strictness: MUST_EXIST);
+        $newcategorycontext = \context::instance_by_id($newcategory->contextid);
+        $this->assertEquals(\context_module::LEVEL, $newcategorycontext->contextlevel);
+        [$newcourse, $newcm] = get_course_and_cm_from_cmid($newcategorycontext->instanceid);
+        $this->assertEquals($newcm->modname, 'qbank');
+        $this->assertEquals(question_bank_helper::TYPE_SYSTEM, $DB->get_field('qbank', 'type', ['id' => $newcm->instance]));
+        // When context is missing, questions must be rescued to the site (SITEID).
+        $this->assertEquals(SITEID, $newcourse->id);
+    }
+
+    /**
      * This function tests the question_delete_activity function.
      */
     public function test_question_delete_activity(): void {
@@ -428,8 +516,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * This function tests the question_delete_context function.
-     *
-     * @covers ::question_delete_context()
      */
     public function test_question_delete_context(): void {
         global $DB;
@@ -452,8 +538,6 @@ final class questionlib_test extends \advanced_testcase {
     /**
      * This function tests the question_save_from_deletion function when it is supposed to make a new category and
      * move question categories to that new category.
-     *
-     * @covers ::question_save_from_deletion()
      */
     public function test_question_save_from_deletion(): void {
         global $DB;
@@ -478,8 +562,6 @@ final class questionlib_test extends \advanced_testcase {
     /**
      * This function tests the question_save_from_deletion function when it is supposed to make a new category and
      * move question categories to that new category when quiz name is very long but less than 256 characters.
-     *
-     * @covers ::question_save_from_deletion()
      */
     public function test_question_save_from_deletion_quiz_with_long_name(): void {
         global $DB;
@@ -511,8 +593,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * get_question_options should add the category object to the given question.
-     *
-     * @covers ::get_question_options()
      */
     public function test_get_question_options_includes_category_object_single_question(): void {
         [$category, $course, $quiz, $qcat, $questions] = $this->setup_quiz_and_questions();
@@ -526,8 +606,6 @@ final class questionlib_test extends \advanced_testcase {
     /**
      * get_question_options should add the category object to all of the questions in
      * the given list.
-     *
-     * @covers ::get_question_options()
      */
     public function test_get_question_options_includes_category_object_multiple_questions(): void {
         [$category, $course, $quiz, $qcat, $questions] = $this->setup_quiz_and_questions();
@@ -541,8 +619,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * get_question_options includes the tags for all questions in the list.
-     *
-     * @covers ::get_question_options()
      */
     public function test_get_question_options_includes_question_tags(): void {
         [$category, $course, $quiz, $qcat, $questions] = $this->setup_quiz_and_questions();
@@ -580,8 +656,6 @@ final class questionlib_test extends \advanced_testcase {
      * get_question_options should update the context id to the question category
      * context id for any non-course context tag that isn't in the question category
      * context.
-     *
-     * @covers ::get_question_options()
      */
     public function test_get_question_options_normalises_question_tags(): void {
         list($category, $course, $quiz, $qcat, $questions) = $this->setup_quiz_and_questions();
@@ -623,8 +697,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * When moving all tags from one activity context into another activity context.
-     *
-     * @covers ::question_move_question_tags_to_new_context()
      */
     public function test_question_move_question_tags_to_new_context_activity_to_activity_qtags(): void {
         [$category, $course, $quiz, $qcat, $questions] = $this->setup_quiz_and_questions();
@@ -845,12 +917,12 @@ final class questionlib_test extends \advanced_testcase {
     /**
      * Tests for the deprecated question_has_capability_on function when passing a stdClass as parameter.
      *
-     * @dataProvider question_capability_on_question_provider
      * @param   array   $capabilities The capability assignments to set.
      * @param   string  $capability The capability to test
      * @param   bool    $isowner Whether the user to create the question should be the owner or not.
      * @param   bool    $expect The expected result.
      */
+    #[DataProvider('question_capability_on_question_provider')]
     public function test_question_has_capability_on_using_stdClass($capabilities, $capability, $isowner, $expect): void {
         $this->resetAfterTest();
 
@@ -889,12 +961,12 @@ final class questionlib_test extends \advanced_testcase {
     /**
      * Tests for the deprecated question_has_capability_on function when using question definition.
      *
-     * @dataProvider question_capability_on_question_provider
      * @param   array   $capabilities The capability assignments to set.
      * @param   string  $capability The capability to test
      * @param   bool    $isowner Whether the user to create the question should be the owner or not.
      * @param   bool    $expect The expected result.
      */
+    #[DataProvider('question_capability_on_question_provider')]
     public function test_question_has_capability_on_using_question_definition($capabilities, $capability, $isowner, $expect): void {
         $this->resetAfterTest();
 
@@ -935,12 +1007,12 @@ final class questionlib_test extends \advanced_testcase {
     /**
      * Tests for the deprecated question_has_capability_on function when using a real question id.
      *
-     * @dataProvider question_capability_on_question_provider
      * @param   array   $capabilities The capability assignments to set.
      * @param   string  $capability The capability to test
      * @param   bool    $isowner Whether the user to create the question should be the owner or not.
      * @param   bool    $expect The expected result.
      */
+    #[DataProvider('question_capability_on_question_provider')]
     public function test_question_has_capability_on_using_question_id($capabilities, $capability, $isowner, $expect): void {
         $this->resetAfterTest();
 
@@ -981,12 +1053,12 @@ final class questionlib_test extends \advanced_testcase {
     /**
      * Tests for the deprecated question_has_capability_on function when using a string as question id.
      *
-     * @dataProvider question_capability_on_question_provider
      * @param   array   $capabilities The capability assignments to set.
      * @param   string  $capability The capability to test
      * @param   bool    $isowner Whether the user to create the question should be the owner or not.
      * @param   bool    $expect The expected result.
      */
+    #[DataProvider('question_capability_on_question_provider')]
     public function test_question_has_capability_on_using_question_string_id($capabilities, $capability, $isowner, $expect): void {
         $this->resetAfterTest();
 
@@ -1027,12 +1099,12 @@ final class questionlib_test extends \advanced_testcase {
     /**
      * Tests for the question_has_capability_on function when using a moved question.
      *
-     * @dataProvider question_capability_on_question_provider
      * @param   array   $capabilities The capability assignments to set.
      * @param   string  $capability The capability to test
      * @param   bool    $isowner Whether the user to create the question should be the owner or not.
      * @param   bool    $expect The expected result.
      */
+    #[DataProvider('question_capability_on_question_provider')]
     public function test_question_has_capability_on_using_moved_question($capabilities, $capability, $isowner, $expect): void {
         $this->resetAfterTest();
 
@@ -1084,12 +1156,12 @@ final class questionlib_test extends \advanced_testcase {
     /**
      * Tests for the question_has_capability_on function when using a real question.
      *
-     * @dataProvider question_capability_on_question_provider
      * @param   array   $capabilities The capability assignments to set.
      * @param   string  $capability The capability to test
      * @param   bool    $isowner Whether the user to create the question should be the owner or not.
      * @param   bool    $expect The expected result.
      */
+    #[DataProvider('question_capability_on_question_provider')]
     public function test_question_has_capability_on_using_question($capabilities, $capability, $isowner, $expect): void {
         $this->resetAfterTest();
 
@@ -1202,8 +1274,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * Test of question_categorylist function.
-     *
-     * @covers ::question_categorylist()
      */
     public function test_question_categorylist(): void {
         $this->resetAfterTest();
@@ -1237,8 +1307,6 @@ final class questionlib_test extends \advanced_testcase {
      *
      * This is a situation that should never arise (parents and their children should always belong to the same context)
      * but it does, because bugs, so the code should be robust to it.
-     *
-     * @covers ::question_categorylist()
      */
     public function test_question_categorylist_bad_data(): void {
         $this->resetAfterTest();
@@ -1267,8 +1335,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * Test of question_categorylist_parents function.
-     *
-     * @covers ::question_categorylist_parents()
      */
     public function test_question_categorylist_parents(): void {
         $this->resetAfterTest();
@@ -1291,8 +1357,6 @@ final class questionlib_test extends \advanced_testcase {
      *
      * This is a situation that should never arise (parents and their children should always belong to the same context)
      * but it does, because bugs, so the code should be robust to it.
-     *
-     * @covers ::question_categorylist_parents()
      */
     public function test_question_categorylist_parents_bad_data(): void {
         $this->resetAfterTest();
@@ -1345,10 +1409,10 @@ final class questionlib_test extends \advanced_testcase {
     /**
      * Test core_question_find_next_unused_idnumber in the case when there are no other questions.
      *
-     * @dataProvider find_next_unused_idnumber_cases
      * @param string|null $oldidnumber value to pass to core_question_find_next_unused_idnumber.
      * @param string|null $expectednewidnumber expected result.
      */
+    #[DataProvider('find_next_unused_idnumber_cases')]
     public function test_core_question_find_next_unused_idnumber(?string $oldidnumber, ?string $expectednewidnumber): void {
         $this->assertSame($expectednewidnumber, core_question_find_next_unused_idnumber($oldidnumber, 0));
     }
@@ -1371,8 +1435,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * Tests for the question_move_questions_to_category function.
-     *
-     * @covers ::question_move_questions_to_category
      */
     public function test_question_move_questions_to_category(): void {
         $this->resetAfterTest();
@@ -1395,8 +1457,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * Tests for the idnumber_exist_in_question_category function.
-     *
-     * @covers ::idnumber_exist_in_question_category
      */
     public function test_idnumber_exist_in_question_category(): void {
         global $DB;
@@ -1440,7 +1500,6 @@ final class questionlib_test extends \advanced_testcase {
     /**
      * Test method is_latest().
      *
-     * @covers ::is_latest
      *
      */
     public function test_is_latest(): void {
@@ -1459,8 +1518,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * Test question bank entry deletion.
-     *
-     * @covers ::delete_question_bank_entry
      */
     public function test_delete_question_bank_entry(): void {
         global $DB;
@@ -1496,8 +1553,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * Test question bank entry object.
-     *
-     * @covers ::get_question_bank_entry
      */
     public function test_get_question_bank_entry(): void {
         global $DB;
@@ -1526,8 +1581,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * Test the version objects for a question.
-     *
-     * @covers ::get_question_version
      */
     public function test_get_question_version(): void {
         global $DB;
@@ -1557,8 +1610,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * Test get next version of a question.
-     *
-     * @covers ::get_next_version
      */
     public function test_get_next_version(): void {
         global $DB;
@@ -1589,8 +1640,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * Test moving a question category from one context to another
-     *
-     * @covers ::question_move_category_to_context
      */
     public function test_question_move_category_to_context(): void {
 
@@ -1674,8 +1723,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * Update the context for a set reference, keeping the original category.
-     *
-     * @covers ::move_question_set_references()
      */
     public function test_move_question_set_references_context(): void {
         $this->setAdminUser();
@@ -1728,8 +1775,6 @@ final class questionlib_test extends \advanced_testcase {
 
     /**
      * Update the context and category for a set reference.
-     *
-     * @covers ::move_question_set_references()
      */
     public function test_move_question_set_references_category(): void {
         $this->setAdminUser();
@@ -1776,5 +1821,76 @@ final class questionlib_test extends \advanced_testcase {
 
         $this->assertEquals($randomquestion->contextid, $context2->id);
         $this->assertEquals($randomquestion->filtercondition['filter']['category']['values'][0], $topcategory2->id);
+    }
+
+    /**
+     * Provide examples of different modules and the page types returned by their _page_type_list function.
+     *
+     * @return array[] Module name, and a list of page types.
+     */
+    public static function module_page_types(): array {
+        return [
+            'quiz' => [
+                'module' => 'quiz',
+                'pagetypes' => [
+                    'mod-quiz-*',
+                    'mod-quiz-view',
+                    'mod-quiz-attempt',
+                    'mod-quiz-summary',
+                    'mod-quiz-review',
+                    'mod-quiz-edit',
+                    'mod-quiz-report',
+                ],
+            ],
+            'forum' => [
+                'module' => 'forum',
+                'pagetypes' => [
+                    'mod-forum-*',
+                    'mod-forum-view',
+                    'mod-forum-discuss',
+                ],
+            ],
+            'scorm' => [
+                'module' => 'scorm',
+                'pagetypes' => [
+                    'mod-scorm-*',
+                ],
+            ],
+            'lti' => [ // LTI has no additional page types.
+                'module' => 'lti',
+                'pagetypes' => [],
+            ],
+        ];
+    }
+
+    /**
+     * Calling question_page_type_list should return the question page types, plus the page types for the module context.
+     *
+     * @param string $module The module name.
+     * @param string[] $pagetypes A list of the page type patterns this module should add.
+     */
+    #[DataProvider('module_page_types')]
+    public function test_question_page_type_list(string $module, array $pagetypes): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course();
+        $coursecontext = course::instance($course->id);
+
+        $modulerecord = $this->getDataGenerator()->create_module($module, ['course' => $course->id]);
+        $modulecontext = module::instance($modulerecord->cmid);
+
+        $questionpagetypes = [
+            'question-*',
+            'question-edit',
+            'question-bank-managecategories-category',
+            'question-bank-exportquestions-export',
+            'question-bank-importquestions-import',
+        ];
+
+        $expectedpagetypes = array_merge($pagetypes, $questionpagetypes);
+        $actualpagetypes = question_page_type_list('question-edit', $coursecontext, $modulecontext);
+        // Check that the expected page type patterns match those returned for this module.
+        $this->assertEquals($expectedpagetypes, array_keys($actualpagetypes));
     }
 }

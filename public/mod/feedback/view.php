@@ -81,17 +81,10 @@ if ($courseid) {
 }
 $preview = html_writer::link($previewlnk, $previewimg);
 
-$PAGE->activityheader->set_description("");
-
 // Print the page header.
 echo $OUTPUT->header();
 
-// Show description.
-echo $OUTPUT->box_start('generalbox feedback_description');
-$options = (object)array('noclean' => true);
-echo format_module_intro('feedback', $feedback, $cm->id);
 echo $renderer->main_action_bar($actionbar);
-echo $OUTPUT->box_end();
 
 //show some infos to the feedback
 if (has_capability('mod/feedback:edititems', $context)) {
@@ -132,11 +125,14 @@ if (!$PAGE->has_secondary_navigation()) {
 }
 
 if ($feedbackcompletion->can_complete()) {
+    $linearnavigationdisabled = !\core_courseformat\local\linearnavigationsettings::is_linear_navigation_enabled($course);
     echo $OUTPUT->box_start('generalbox boxaligncenter');
     if (!$feedbackcompletion->is_open()) {
         // Feedback is not yet open or is already closed.
         echo $OUTPUT->notification(get_string('feedback_is_not_open', 'feedback'));
-        echo $OUTPUT->continue_button(course_get_url($courseid ?: $course->id));
+        if ($linearnavigationdisabled) {
+            echo $OUTPUT->continue_button(course_get_url($courseid ?: $course->id));
+        }
     } else if (!$feedbackcompletion->can_submit()) {
         // Feedback was already submitted.
         echo $OUTPUT->notification(
@@ -144,7 +140,9 @@ if ($feedbackcompletion->can_complete()) {
             \core\output\notification::NOTIFY_INFO,
             closebutton: false,
         );
-        $OUTPUT->continue_button(course_get_url($courseid ?: $course->id));
+        if ($linearnavigationdisabled) {
+            echo $OUTPUT->continue_button(course_get_url($courseid ?: $course->id));
+        }
     }
     echo $OUTPUT->box_end();
 }

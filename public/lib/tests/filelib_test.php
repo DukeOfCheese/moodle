@@ -27,6 +27,7 @@ namespace core;
 
 use core_filetypes;
 use curl;
+use PHPUnit\Framework\Attributes\CoversFunction;
 use repository;
 
 defined('MOODLE_INTERNAL') || die();
@@ -43,6 +44,11 @@ require_once($CFG->dirroot . '/repository/lib.php');
  * @copyright 2009 Jerome Mouneyrac
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[CoversFunction('file_save_draft_area_files')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('file_get_all_files_in_draftarea')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('file_prepare_standard_editor')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('readfile_accel')]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\curl::class, 'removeopt')]
 final class filelib_test extends \advanced_testcase {
     public function test_format_postdata_for_curlcall(): void {
 
@@ -292,10 +298,10 @@ final class filelib_test extends \advanced_testcase {
         $mockhelper = $this->getMockBuilder('\core\files\curl_security_helper')->getMock();
 
         // Make the mock return a different string.
-        $mockhelper->expects($this->any())->method('get_blocked_url_string')->will($this->returnValue('You shall not pass'));
+        $mockhelper->expects($this->any())->method('get_blocked_url_string')->willReturn('You shall not pass');
 
         // And make the mock security helper block all URLs. This helper instance doesn't care about config.
-        $mockhelper->expects($this->any())->method('url_is_blocked')->will($this->returnValue(true));
+        $mockhelper->expects($this->any())->method('url_is_blocked')->willReturn(true);
 
         $curl = new \curl(['securityhelper' => $mockhelper]);
         $contents = $curl->get($testhtml);
@@ -937,6 +943,52 @@ final class filelib_test extends \advanced_testcase {
         $text = file_save_draft_area_files(IGNORE_FILE_MERGE, $usercontext->id, 'user', 'private', 0, null, $inlinetext);
         $this->assertCount(2, $fs->get_area_files($usercontext->id, 'user', 'private'));
         $this->assertEquals($inlinetext, $text);
+    }
+
+    /**
+     * Test saving draft files into another draft area preserves draft source metadata.
+     */
+    public function test_file_save_draft_area_files_preserves_source_metadata_for_draft_destination(): void {
+        global $USER;
+
+        $this->resetAfterTest(true);
+        $this->setAdminUser();
+
+        $fs = get_file_storage();
+        $syscontext = \context_system::instance();
+        $usercontext = \context_user::instance($USER->id);
+        $filename = 'license.jpg';
+        $originalrecord = [
+            'contextid' => $syscontext->id,
+            'component' => 'core',
+            'filearea' => 'unittest',
+            'itemid' => 0,
+            'filepath' => '/',
+            'filename' => $filename,
+        ];
+
+        $fs->create_file_from_string($originalrecord, 'Original file content');
+
+        $destinationdraftitemid = file_get_unused_draft_itemid();
+        $source = (object) ['source' => $filename, 'original' => $fs->pack_reference($originalrecord)];
+        $serialisedsource = serialize($source);
+        $sourcedraftitemid = file_get_unused_draft_itemid();
+        $sourcefile = $fs->create_file_from_string([
+            'contextid' => $usercontext->id,
+            'component' => 'user',
+            'filearea' => 'draft',
+            'itemid' => $sourcedraftitemid,
+            'filepath' => '/',
+            'filename' => $filename,
+        ], 'Draft file content');
+
+        $sourcefile->set_source($serialisedsource);
+        file_save_draft_area_files($sourcedraftitemid, $usercontext->id, 'user', 'draft', $destinationdraftitemid);
+
+        $destinationfile = $fs->get_file($usercontext->id, 'user', 'draft', $destinationdraftitemid, '/', $filename);
+
+        $this->assertInstanceOf(\stored_file::class, $destinationfile);
+        $this->assertSame($serialisedsource, $destinationfile->get_source());
     }
 
     /**
@@ -1869,7 +1921,6 @@ EOF;
 
     /**
      * Test that zip files in the draftarea are returned.
-     * @covers ::file_get_all_files_in_draftarea
      */
     public function test_file_get_all_files_in_draftarea_zip_files(): void {
         $this->resetAfterTest();
@@ -2005,8 +2056,6 @@ EOF;
 
     /**
      * Test text cleaning when preparing text editor data.
-     *
-     * @covers ::file_prepare_standard_editor
      */
     public function test_file_prepare_standard_editor_clean_text(): void {
         $text = "lala <object>xx</object>";
@@ -2085,10 +2134,10 @@ EOF;
     /**
      * Tests for file_get_typegroup to check that both arrays, and string values are accepted.
      *
-     * @dataProvider file_get_typegroup_provider
      * @param string|array $group
      * @param string $expected
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('file_get_typegroup_provider')]
     public function test_file_get_typegroup(
         string|array $group,
         string $expected,
@@ -2130,8 +2179,6 @@ EOF;
      * The CLI script simulates a non-empty output buffer, calls the readfile_accel(), and
      * prints any debugging output. The test then captures that output and asserts that the
      * correct debugging message was generated.
-     *
-     * @covers ::readfile_accel
      */
     public function test_readfile_accel_with_path_and_stored_file(): void {
         $this->resetAfterTest();
@@ -2166,6 +2213,46 @@ EOF;
             $filepath . '. Buffer contents (first 20 characters): test text', $output);
         $this->assertStringContainsString('Non-empty default output handler buffer detected while serving the file ' .
             $filename . '. Buffer contents (first 20 characters): test text', $output);
+    }
+
+    /**
+     * Test curl removeopt method.
+     */
+    public function test_curl_removeopt(): void {
+        $curl = new testable_curl();
+
+        // Short option name should be auto-prefixed with CURLOPT_ and then removed.
+        $curl->setopt(['USERPWD' => 'user:pass']);
+        $this->assertArrayHasKey('CURLOPT_USERPWD', $curl->get_options());
+        $curl->removeopt(['USERPWD']);
+        $this->assertArrayNotHasKey('CURLOPT_USERPWD', $curl->get_options());
+
+        // Full CURLOPT_ name should be normalised to uppercase and removed.
+        $curl->setopt(['CURLOPT_TIMEOUT' => 30]);
+        $this->assertArrayHasKey('CURLOPT_TIMEOUT', $curl->get_options());
+        $curl->removeopt(['CURLOPT_TIMEOUT']);
+        $this->assertArrayNotHasKey('CURLOPT_TIMEOUT', $curl->get_options());
+
+        // CURLINFO_ option should not be prefixed with CURLOPT_.
+        $curl->setopt(['CURLINFO_HEADER_OUT' => 1]);
+        $this->assertArrayHasKey('CURLINFO_HEADER_OUT', $curl->get_options());
+        $curl->removeopt(['CURLINFO_HEADER_OUT']);
+        $this->assertArrayNotHasKey('CURLINFO_HEADER_OUT', $curl->get_options());
+
+        // Removing a non-existent option should silently succeed.
+        $curl->removeopt(['CURLOPT_NONEXISTENT']);
+
+        // Multiple options can be removed in a single call.
+        $curl->setopt(['CURLOPT_TIMEOUT' => 30, 'CURLOPT_CONNECTTIMEOUT' => 10]);
+        $this->assertArrayHasKey('CURLOPT_TIMEOUT', $curl->get_options());
+        $this->assertArrayHasKey('CURLOPT_CONNECTTIMEOUT', $curl->get_options());
+        $curl->removeopt(['CURLOPT_TIMEOUT', 'CURLOPT_CONNECTTIMEOUT']);
+        $this->assertArrayNotHasKey('CURLOPT_TIMEOUT', $curl->get_options());
+        $this->assertArrayNotHasKey('CURLOPT_CONNECTTIMEOUT', $curl->get_options());
+
+        // Passing a non-string option (integer constant) should throw a coding_exception.
+        $this->expectException(\coding_exception::class);
+        $curl->removeopt([CURLOPT_VERBOSE]);
     }
 }
 

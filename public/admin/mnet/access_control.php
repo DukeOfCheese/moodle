@@ -126,7 +126,7 @@ if (empty($CFG->mnet_dispatcher_mode) || $CFG->mnet_dispatcher_mode !== 'strict'
     $warn = '<p>' . get_string('mnetdisabled','mnet') .'</p>';
 }
 
-if (!is_enabled_auth('mnet')) {
+if (!\core\di::get(\core\authentication::class)->is_enabled('mnet')) {
     $warn .= '<p>' .  get_string('authmnetdisabled','mnet').'</p>';
 }
 
@@ -211,7 +211,7 @@ echo get_string('username') . ":\n";
 if (!empty($formerror['username'])) {
     echo '<span class="error"> * </span>';
 }
-echo html_writer::label(get_string('username'), 'menuusername', false, array('class' => 'accesshide'));
+echo html_writer::label(get_string('username'), 'menuusername', false, ['class' => 'visually-hidden']);
 echo '<input id="menuusername" type="text" name="username" size="20" maxlength="100" />';
 
 // choose a remote host

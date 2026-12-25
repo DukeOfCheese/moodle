@@ -25,8 +25,8 @@ use core_message\tests\helper as testhelper;
  * @category test
  * @copyright 2016 Mark Nelson <markn@moodle.com>
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers \core_message\api
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_message\api::class)]
 final class api_test extends \advanced_testcase {
     /**
      * Test set up.
@@ -2247,11 +2247,11 @@ final class api_test extends \advanced_testcase {
     /**
      * Test get_conversations with a mixture of messages.
      *
-     * @dataProvider get_conversations_mixed_provider
      * @param array $usersdata The list of users to create for this test.
      * @param array $messagesdata The list of messages to create.
      * @param array $expectations The list of expected outcomes.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_conversations_mixed_provider')]
     public function test_get_conversations_mixed($usersdata, $contacts, $messagesdata, $expectations): void {
         global $DB;
         $this->resetAfterTest();
@@ -3880,6 +3880,72 @@ final class api_test extends \advanced_testcase {
     }
 
     /**
+     * Test verifying the behaviour of the can_send_message_to_conversation method when a user is deleted.
+     */
+    public function test_can_send_message_to_conversation_when_deleted(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        // Create users.
+        $user1 = $this->getDataGenerator()->create_user();
+        $user2 = $this->getDataGenerator()->create_user();
+        $user3 = $this->getDataGenerator()->create_user();
+
+        // Enrol the users into the same course.
+        $course = $this->getDataGenerator()->create_course();
+        $this->getDataGenerator()->enrol_user($user1->id, $course->id);
+        $this->getDataGenerator()->enrol_user($user2->id, $course->id);
+        $this->getDataGenerator()->enrol_user($user3->id, $course->id);
+
+        // Create an individual conversation between user1 and user2.
+        $ic1 = api::create_conversation(
+            type: api::MESSAGE_CONVERSATION_TYPE_INDIVIDUAL,
+            userids: [
+                $user1->id,
+                $user2->id,
+            ],
+        );
+
+        // Create an individual conversation between user1 and user3.
+        $ic2 = api::create_conversation(
+            type: api::MESSAGE_CONVERSATION_TYPE_INDIVIDUAL,
+            userids: [
+                $user1->id,
+                $user3->id,
+            ],
+        );
+
+        // Create an individual conversation between user2 and user3.
+        $ic3 = api::create_conversation(
+            type: api::MESSAGE_CONVERSATION_TYPE_INDIVIDUAL,
+            userids: [
+                $user2->id,
+                $user3->id,
+            ],
+        );
+
+        // Check that user1 can send user2 a message in their individual conversation.
+        $this->assertTrue(api::can_send_message_to_conversation($user1->id, $ic1->id));
+        // Check that user1 can send user3 a message in their individual conversation.
+        $this->assertTrue(api::can_send_message_to_conversation($user1->id, $ic2->id));
+        // Check that user3 can send user2 a message in their individual conversation.
+        $this->assertTrue(api::can_send_message_to_conversation($user3->id, $ic3->id));
+
+        // Delete user2.
+        $userid = $user2->id;
+        delete_user($user2);
+        // We also want to delete the record of that user too.
+        $DB->delete_records('user', ['id' => $userid]);
+
+        // Check that user1 can not send user2 a message in their individual conversation anymore.
+        $this->assertFalse(api::can_send_message_to_conversation($user1->id, $ic1->id));
+        // Check that user3 can not send user2 a message in their individual conversation anymore.
+        $this->assertFalse(api::can_send_message_to_conversation($user3->id, $ic3->id));
+        // Check that user1 can send user3 a message in their individual conversation.
+        $this->assertTrue(api::can_send_message_to_conversation($user1->id, $ic2->id));
+    }
+
+    /**
      * Tests get_user_privacy_messaging_preference method.
      */
     public function test_get_user_privacy_messaging_preference(): void {
@@ -5300,6 +5366,7 @@ final class api_test extends \advanced_testcase {
      */
     public function test_get_conversation_members(): void {
         $this->resetAfterTest();
+        $this->setAdminUser();
 
         $lastaccess = new \stdClass();
         $lastaccess->lastaccess = time();
@@ -5373,6 +5440,7 @@ final class api_test extends \advanced_testcase {
      */
     public function test_get_conversation_members_with_contact_requests(): void {
         $this->resetAfterTest();
+        $this->setAdminUser();
 
         $lastaccess = new \stdClass();
         $lastaccess->lastaccess = time();
@@ -5471,6 +5539,7 @@ final class api_test extends \advanced_testcase {
         $lastaccess->lastaccess = time();
 
         $user1 = self::getDataGenerator()->create_user($lastaccess);
+        $this->setUser($user1);
 
         $selfconversation = api::get_self_conversation($user1->id);
         testhelper::send_fake_message_to_conversation($user1, $selfconversation->id, 'This is a self-message!');
@@ -6226,7 +6295,6 @@ final class api_test extends \advanced_testcase {
     /**
      * Test the get_conversation_counts() function.
      *
-     * @dataProvider get_conversation_counts_test_cases
      * @param array $conversationconfigs Conversations to create
      * @param int $deletemessagesuser The user who is deleting the messages
      * @param array $deletemessages The list of messages to delete (by index)
@@ -6235,6 +6303,7 @@ final class api_test extends \advanced_testcase {
      * @param array $expectedunreadcounts the expected unread conversation counts
      * @param array $deletedusers the array of users to soft delete.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_conversation_counts_test_cases')]
     public function test_get_conversation_counts(
         $conversationconfigs,
         $deletemessagesuser,
@@ -6359,7 +6428,6 @@ final class api_test extends \advanced_testcase {
     /**
      * Test the get_unread_conversation_counts() function.
      *
-     * @dataProvider get_conversation_counts_test_cases
      * @param array $conversationconfigs Conversations to create
      * @param int $deletemessagesuser The user who is deleting the messages
      * @param array $deletemessages The list of messages to delete (by index)
@@ -6368,6 +6436,7 @@ final class api_test extends \advanced_testcase {
      * @param array $expectedunreadcounts the expected unread conversation counts
      * @param array $deletedusers the list of users to soft-delete.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_conversation_counts_test_cases')]
     public function test_get_unread_conversation_counts(
         $conversationconfigs,
         $deletemessagesuser,

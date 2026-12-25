@@ -84,7 +84,7 @@ export const setPropertiesFromData = async(instance, data) => {
  * @returns {boolean} True is valid, otherwise false.
  */
 export const isValidUrl = urlString => {
-    const urlPattern = new RegExp('^(https?:\\/\\/)?' + // Protocol.
+    const urlPattern = new RegExp('^(https?:\\/\\/)' + // Required protocol.
                                 '((([a-z\\d]([a-z\\d-]*[a-z\\d])*)\\.)+[a-z]{2,}|' + // Domain name.
                                 '((\\d{1,3}\\.){3}\\d{1,3})|localhost)' + // OR ip (v4) address, localhost.
                                 '(\\:\\d+)?(\\/[-a-z\\d%_.~+]*)*'); // Port and path.
@@ -187,7 +187,7 @@ export const isExternalUrl = (url) => {
 export const setFilenameLabel = (props) => {
     const urlLabelEle = props.root.querySelector(props.fileNameSelector);
     if (urlLabelEle) {
-        urlLabelEle.innerHTML = props.label;
+        urlLabelEle.textContent = props.label;
         urlLabelEle.setAttribute("title", props.label);
     }
 };

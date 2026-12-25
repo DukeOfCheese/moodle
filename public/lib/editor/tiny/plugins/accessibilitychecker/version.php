@@ -24,6 +24,6 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2025100600;
-$plugin->requires  = 2025092600;
+$plugin->version   = 2026100500;
+$plugin->requires  = 2026100200;
 $plugin->component = 'tiny_accessibilitychecker';

@@ -136,12 +136,13 @@ class enrol_manual_enrol_users_form extends moodleform {
                     get_string('showgroups', 'enrol_manual'),
                 );
                 $mform->addElement(
-                    'select',
-                    'group',
-                    null,
-                    $options,
-                );
-                $mform->hideIf('group', 'showgroups', 'notchecked');
+                    'autocomplete',
+                    'groups',
+                    get_string('groups'),
+                    [0 => ''] + $options,
+                    ['multiple' => true],
+                )->setHiddenLabel(true);
+                $mform->hideIf('groups', 'showgroups', 'notchecked');
             }
         }
 

@@ -40,8 +40,8 @@
         max-width: 100%;
         width: 100%;
         margin: 0 auto;
+        background-color: var(--#{$prefix}body-bg);
         @include border-radius();
-        background-color: $white;
         padding: 1.5rem 0.5rem;
         margin-top: 0.5rem;
         margin-bottom: 3rem;
@@ -79,56 +79,40 @@
             padding-right: 0;
         }
     }
+
+    // On full-width layouts, the page heading spans the main region, so it aligns with the
+    // secondary navigation and the page content below it.
+    body:not(.pagelayout-standard):not(.limitedwidth) .main-inner > .header-maxwidth {
+        max-width: none;
+    }
 }
 
 .drawer-toggles {
 
     .drawer-toggler {
         position: fixed;
-        top: calc(#{$navbar-height} + 0.7rem);
+        top: calc(#{$navbar-height} + 1rem);
         z-index: 2;
         .btn {
-            border-radius: 200px;
-            padding: 16px;
-            background-color: $gray-300;
-            box-shadow: $box-shadow-sm;
-            .icon {
-                width: auto;
-                height: auto;
-            }
+            margin: auto $drawer-toggler-margin;
+            background-color: var(--#{$prefix}gray-200);
+            width: $icon-medium-width;
+            height: $icon-medium-width; // Using the same value for width and height to make the button square.
             &:focus {
                 box-shadow: $input-btn-focus-box-shadow;
             }
-            transition: padding 200ms;
+            &:hover {
+                background-color: var(--#{$prefix}gray-400);
+            }
         }
     }
 
     .drawer-left-toggle {
         left: 0;
-        .btn {
-            border-top-left-radius: 0;
-            border-bottom-left-radius: 0;
-            padding-right: 14px;
-            padding-left: 10px;
-
-            &:hover {
-                padding-left: 20px;
-            }
-        }
     }
 
     .drawer-right-toggle {
         right: 0;
-        .btn {
-            border-top-right-radius: 0;
-            border-bottom-right-radius: 0;
-            padding-right: 10px;
-            padding-left: 14px;
-
-            &:hover {
-                padding-right: 20px;
-            }
-        }
     }
 }
 
@@ -141,7 +125,10 @@
 }
 
 @include media-breakpoint-down(md) {
-    //the scroll to top button
+    .drawer-toggler .btn {
+        box-shadow: 0 2px 8px 0 rgba($black, .33);
+    }
+
     .drawer-toggles {
         z-index: 100;
 
@@ -211,30 +198,126 @@
         @include transition(0.2s);
         left: 0;
         right: 0;
+
+        // The toggle of an open drawer is hidden, so the gutter reserved for it is not needed.
         &.show-drawer-left {
-            margin-left: $drawer-left-width;
+            margin-left: var(--drawer-index-width-effective);
             margin-right: 0;
-            padding-left: 1rem;
+            padding-left: 0;
         }
+
         &.show-drawer-right {
             margin-left: 0;
             margin-right: $drawer-right-width;
-            padding-right: 1rem;
-            .jsenabled & .popover-process-monitor,
-            .jsenabled & .btn-footer-popover,
-            .jsenabled & .btn-footer-communication {
-                right: calc(#{$drawer-right-width} + 2rem);
-            }
-            .jsenabled:has(&) .maintenancewarning {
-                right: calc(#{$drawer-right-width} + 5rem);
-            }
+            padding-right: 0;
         }
+
         &.show-drawer-left.show-drawer-right {
-            margin-left: $drawer-left-width;
+            margin-left: var(--drawer-index-width-effective);
             margin-right: $drawer-right-width;
         }
+
         &.hasstickyfooter {
-            margin-bottom: $stickyfooter-height;
+            margin-bottom: var(--sticky-footer-total-height, #{$stickyfooter-height});
+        }
+    }
+
+    // Shift floating footer buttons when the right drawer opens at the browser edge.
+    // Excluded for pagelayout-standard/limitedwidth where the drawer is anchored to
+    // .main-inner and does not overlap the footer button area.
+    body:not(.pagelayout-standard):not(.limitedwidth) {
+        #page.drawers.show-drawer-right .popover-process-monitor,
+        #page.drawers.show-drawer-right .btn-footer-popover,
+        #page.drawers.show-drawer-right .btn-footer-communication {
+            right: calc(#{$drawer-right-width} + 2rem);
+        }
+
+        &:has(#page.drawers.show-drawer-right) .maintenancewarning {
+            right: calc(#{$drawer-right-width} + 5rem);
+        }
+    }
+
+    // When the course index is resized wider than its default, the extra
+    // width comes out of the centred content column: the column keeps its
+    // right edge and shrinks from the left, so the drawer never stretches
+    // into the left gutter and the blocks drawer side stays put. The
+    // margin-right formula reproduces the column's default centring gap
+    // (its percentage base already excludes the extra, so adding the extra
+    // back yields the default-width geometry), clamped at 0 for viewports
+    // with no spare space.
+    .pagelayout-standard,
+    body.limitedwidth {
+        #page.drawers.show-drawer-left {
+            .main-inner,
+            .footer-popover {
+                max-width: calc(#{$course-content-maxwidth} - var(--drawer-index-width-extra));
+                margin-left: auto;
+                // Capitalised Max so libsass (SassC) passes it through as CSS
+                // instead of evaluating its builtin max(), which cannot take
+                // a calc() argument. Browsers treat Max and max identically.
+                margin-right: Max(0px, calc((100% + var(--drawer-index-width-extra) - #{$course-content-maxwidth}) / 2));
+            }
+        }
+    }
+
+    // Toggle buttons anchored to the main region edges, matching the drawer anchor formulas.
+    .pagelayout-standard,
+    body.limitedwidth {
+        // Lines up the top of the rounded content card with the anchored side drawers.
+        #page.drawers .main-inner {
+            margin-top: calc(#{$drawer-anchored-top-offset} - #{$navbar-height});
+        }
+
+        // Room for each open drawer and its gaps, which the drawers are anchored from (see drawer.scss).
+        // A closed drawer side keeps room for its toggle button.
+        #page.drawers {
+            padding-left: $drawer-toggle-reserve;
+            padding-right: $drawer-toggle-reserve;
+
+            // A resized course index takes its extra width from the content side (see the .main-inner rule above).
+            &.show-drawer-left {
+                margin-left: calc(#{$drawer-left-reserve} + #{$drawer-index-extra});
+                padding-left: 0;
+            }
+
+            &.show-drawer-right {
+                margin-right: $drawer-right-reserve;
+                padding-right: 0;
+            }
+        }
+
+        .drawer-toggles {
+            // Keep the open togglers of closed drawers aligned with the drawers.
+            .drawer-toggler {
+                top: $drawer-anchored-toggler-top;
+            }
+
+            // Min() keeps the toggle button the screen-edge gap away when there isn't enough room to anchor to main-inner.
+            .drawer-left-toggle {
+                left: auto;
+                right: Min(#{$drawer-anchor-none}, #{$drawer-toggle-edge-anchor});
+                @include transition(right 0.2s ease);
+            }
+
+            .drawer-right-toggle {
+                right: auto;
+                left: Min(#{$drawer-anchor-none}, #{$drawer-toggle-edge-anchor});
+                @include transition(left 0.2s ease);
+            }
+        }
+
+        // The toggle of an open drawer is hidden, so only the toggle of the closed drawer needs to track the content.
+        // It takes the place of the closed drawer, with the same gaps.
+        &:has(#page.drawers.show-drawer-right):not(:has(#page.drawers.show-drawer-left)) {
+            .drawer-toggles .drawer-left-toggle {
+                right: drawer-left-anchor($drawer-toggle-reserve, $drawer-right-reserve, $drawer-toggler-margin);
+            }
+        }
+
+        &:has(#page.drawers.show-drawer-left):not(:has(#page.drawers.show-drawer-right)) {
+            .drawer-toggles .drawer-right-toggle {
+                left: drawer-right-anchor($drawer-left-reserve, $drawer-toggle-reserve, $drawer-toggler-margin);
+            }
         }
     }
 }

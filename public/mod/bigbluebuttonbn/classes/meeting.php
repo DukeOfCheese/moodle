@@ -233,6 +233,7 @@ class meeting {
             'cmid' => $instance->get_cm_id(),
             'ismoderator' => $instance->is_moderator(),
             'joinurl' => $instance->get_join_url()->out(),
+            'usermustwaittojoin' => $instance->user_must_wait_to_join(),
             'userlimit' => $instance->get_user_limit(),
             'presentations' => [],
         ];
@@ -454,7 +455,7 @@ class meeting {
                     'course_modules', $this->instance->get_cm_id())), // Same as $id.
         ];
         // Special metadata for recording processing.
-        if ((boolean) config::get('recordingstatus_enabled')) {
+        if ((bool) config::get('recordingstatus_enabled')) {
             $metadata["bn-recording-status"] = json_encode(
                 [
                     'email' => ['"' . fullname($USER) . '" <' . $USER->email . '>'],
@@ -462,10 +463,10 @@ class meeting {
                 ]
             );
         }
-        if ((boolean) config::get('recordingready_enabled')) {
+        if ((bool) config::get('recordingready_enabled')) {
             $metadata['bbb-recording-ready-url'] = $this->instance->get_record_ready_url()->out(false);
         }
-        if ((boolean) config::get('meetingevents_enabled')) {
+        if ((bool) config::get('meetingevents_enabled')) {
             $metadata['analytics-callback-url'] = $this->instance->get_meeting_event_notification_url()->out(false);
         }
         return $metadata;
@@ -522,6 +523,10 @@ class meeting {
         $recordid = $jsonobj->{'internal_meeting_id'};
         $attendees = $jsonobj->{'data'}->{'attendees'};
         foreach ($attendees as $attendee) {
+            // Skip processing guest users with non-numeric userids.
+            if (!is_numeric($attendee->{'ext_user_id'})) {
+                continue;
+            }
             $userid = $attendee->{'ext_user_id'};
             $overrides['meetingid'] = $meetingid;
             $overrides['userid'] = $userid;

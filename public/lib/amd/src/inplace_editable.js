@@ -105,8 +105,12 @@ define(
                 });
         };
 
-        $('body').on('click keypress', '[data-inplaceeditable] [data-inplaceeditablelink]', function(e) {
+        $('body').on('click keypress keydown', '[data-inplaceeditable] [data-inplaceeditablelink]', function(e) {
             if (e.type === 'keypress' && e.keyCode !== 13) {
+                return;
+            }
+            // Space is handled on keydown so the page does not scroll.
+            if (e.type === 'keydown' && e.keyCode !== 32) {
                 return;
             }
             var editingEnabledPromise = new Pending('autocomplete-start-editing');
@@ -115,13 +119,15 @@ define(
             var target = $(this),
                 mainelement = target.closest('[data-inplaceeditable]');
 
-            var turnEditingOff = function(el) {
+            var turnEditingOff = function(el, restorefocus = true) {
                 el.find('input').off();
                 el.find('select').off();
                 el.html(el.attr('data-oldcontent'));
                 el.removeAttr('data-oldcontent');
                 el.removeClass('inplaceeditingon');
-                el.find('[data-inplaceeditablelink]').focus();
+                if (restorefocus) {
+                    el.find('[data-inplaceeditablelink]').focus();
+                }
 
                 // Re-enable any parent draggable attribute.
                 el.parents(`[data-inplace-in-draggable="true"]`)
@@ -163,7 +169,7 @@ define(
                             attr('aria-describedby', instr.attr('id')).
                             addClass('ignoredirty').
                             addClass('form-control'),
-                        lbl = $('<label class="accesshide">' + mainelement.attr('data-editlabel') + '</label>').
+                        lbl = $('<label class="visually-hidden">' + mainelement.attr('data-editlabel') + '</label>').
                             attr('for', inputelement.attr('id'));
                     el.html('').append(instr).append(lbl).append(inputelement);
 
@@ -181,9 +187,13 @@ define(
                             turnEditingOff(el);
                             updateValue(el, val);
                         }
-                        if ((e.type === 'keyup' && e.keyCode === 27) || e.type === 'focusout') {
+                        if (e.type === 'keyup' && e.keyCode === 27) {
                             // We need 'keyup' event for Escape because keypress does not work with Escape.
                             turnEditingOff(el);
+                        }
+                        if (e.type === 'focusout') {
+                            // Focus has already moved to another element (e.g. Tab), so leave it there.
+                            turnEditingOff(el, false);
                         }
                     });
                 });
@@ -199,7 +209,7 @@ define(
                     inputelement = $('<select></select>').
                         attr('id', uniqueId('id_inplacevalue_', 20)).
                         addClass('form-select'),
-                    lbl = $('<label class="accesshide">' + mainelement.attr('data-editlabel') + '</label>')
+                    lbl = $('<label class="visually-hidden">' + mainelement.attr('data-editlabel') + '</label>')
                         .attr('for', inputelement.attr('id'));
                 for (i in options) {
                     inputelement
@@ -225,9 +235,13 @@ define(
                         turnEditingOff(el);
                         updateValue(el, val);
                     }
-                    if ((e.type === 'keyup' && e.keyCode === 27) || e.type === 'focusout') {
+                    if (e.type === 'keyup' && e.keyCode === 27) {
                         // We need 'keyup' event for Escape because keypress does not work with Escape.
                         turnEditingOff(el);
+                    }
+                    if (e.type === 'focusout') {
+                        // Focus has already moved to another element (e.g. Tab), so leave it there.
+                        turnEditingOff(el, false);
                     }
                 });
             };
@@ -238,7 +252,7 @@ define(
                         attr('id', uniqueId('id_inplacevalue_', 20)).
                         addClass('form-autocomplete-original-select').
                         addClass('form-select'),
-                    lbl = $('<label class="accesshide">' + mainelement.attr('data-editlabel') + '</label>')
+                    lbl = $('<label class="visually-hidden">' + mainelement.attr('data-editlabel') + '</label>')
                         .attr('for', inputelement.attr('id')),
                     options = args.options,
                     attributes = args.attributes,

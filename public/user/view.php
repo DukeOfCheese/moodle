@@ -68,9 +68,15 @@ if (!empty($CFG->forceloginforprofiles)) {
         $PAGE->set_secondary_navigation(false);
         $PAGE->set_title(get_string('loginrequired'));
         echo $OUTPUT->header();
-        echo $OUTPUT->confirm(get_string('guestcantaccessprofiles', 'error'),
-                              get_login_url(),
-                              $CFG->wwwroot);
+        echo $OUTPUT->confirm(
+            get_string('guestcantaccessprofiles', 'error'),
+            get_login_url(),
+            $CFG->wwwroot,
+            [
+                'headinglevel' => 1,
+                'confirmtitle' => get_string('loginrequired'),
+            ],
+        );
         echo $OUTPUT->footer();
         die;
     }
@@ -128,7 +134,7 @@ if ($currentuser) {
     $PAGE->set_heading("$strpersonalprofile: ");
 
     // Check to see if the user can see this user's profile.
-    if (!user_can_view_profile($user, $course, $usercontext) && !$isparent) {
+    if (!\core\user::can_view_profile($user, $course, $usercontext) && !$isparent) {
         throw new \moodle_exception('cannotviewprofile');
     }
 
@@ -184,6 +190,13 @@ echo '<div class="userprofile">';
 $headerinfo = array('heading' => fullname($user), 'user' => $user, 'usercontext' => $usercontext);
 echo $OUTPUT->context_header($headerinfo, 2);
 
+if ($user->suspended) {
+    echo $OUTPUT->notification(
+        html_writer::tag('h4', get_string('suspended', 'auth')) .
+        get_string('suspended_help', 'auth'),
+        \core\output\notification::NOTIFY_WARNING
+    );
+}
 if ($user->deleted) {
     echo $OUTPUT->heading(get_string('userdeleted'));
     if (!has_capability('moodle/user:update', $coursecontext)) {

@@ -16,24 +16,40 @@
 
 namespace core;
 
-use core\router\middleware\cors_middleware;
-use core\router\middleware\error_handling_middleware;
-use core\router\middleware\moodle_api_authentication_middleware;
-use core\router\middleware\moodle_authentication_middleware;
-use core\router\middleware\moodle_bootstrap_middleware;
-use core\router\middleware\moodle_route_attribute_middleware;
-use core\router\middleware\uri_normalisation_middleware;
-use core\router\middleware\validation_middleware;
-use core\router\request_validator_interface;
-use core\router\response_handler;
-use core\router\response_validator_interface;
-use core\router\route_loader_interface;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use core\exception\response_aware_exception;
+use core\router\{
+    error_renderer,
+    request_validator_interface,
+    response_handler,
+    response_validator_interface,
+    route_loader_interface,
+};
+use core\router\middleware\{
+    api_validation_middleware,
+    cache_control_middleware,
+    cors_middleware,
+    deprecated_api_route_middleware,
+    error_handling_middleware,
+    moodle_api_authentication_middleware,
+    moodle_authentication_middleware,
+    moodle_bootstrap_middleware,
+    moodle_scope_attribute_middleware,
+    moodle_route_attribute_middleware,
+    no_debug_display_middleware,
+    uri_normalisation_middleware,
+    validation_middleware,
+};
+use Psr\Http\Message\{
+    ResponseFactoryInterface,
+    ResponseInterface,
+    ServerRequestInterface,
+};
 use Slim\App;
-use Slim\Exception\HttpForbiddenException;
-use Slim\Exception\HttpNotFoundException;
+use Slim\Exception\{
+    HttpForbiddenException,
+    HttpMethodNotAllowedException,
+    HttpNotFoundException,
+};
 use Slim\Interfaces\RouteGroupInterface;
 use Slim\Middleware\ErrorMiddleware;
 
@@ -181,6 +197,13 @@ class router {
         // This must be processed after the Routing Middleware has been processed on the request.
         $this->app->add(di::get(moodle_route_attribute_middleware::class));
 
+        // Add the Moodle route attribute to the request.
+        // This must be processed after the Routing Middleware has been processed on the request.
+        $this->app->add(di::get(moodle_scope_attribute_middleware::class));
+
+        // Suppress debug output for the matched route before loading attributes or bootstrapping Moodle.
+        $this->app->add(di::get(no_debug_display_middleware::class));
+
         // Add the Routing Middleware as one of the outer-most middleware.
         // This allows the Route to be accessed before it is handled.
         // See https://www.slimframework.com/docs/v4/cookbook/retrieving-current-route.html for further information.
@@ -206,18 +229,25 @@ class router {
             $this->app->getCallableResolver(),
             $this->app->getResponseFactory(),
             displayErrorDetails: $displayerrordetails,
-            logErrors: true,
-            logErrorDetails: true,
+            logErrors: false,
+            logErrorDetails: false,
         );
 
-        // Set a custom error handler for the HttpNotFoundException and HttpForbiddenException.
-        // We route these to a custom error handler to ensure that the error is displayed with a feedback form.
+        // Use Moodle's error handler for routing failures and response-aware exceptions.
+        $errorhandler = new router\error_handler(
+            $this->app->getCallableResolver(),
+            $this->app->getResponseFactory(),
+        );
+        $errorhandler->registerErrorRenderer('text/html', error_renderer::class);
         $errormiddleware->setErrorHandler(
             [
+                response_aware_exception::class,
                 HttpNotFoundException::class,
                 HttpForbiddenException::class,
+                HttpMethodNotAllowedException::class,
             ],
-            new router\error_handler($this->app),
+            $errorhandler,
+            true,
         );
 
         $errormiddleware->getDefaultErrorHandler()->registerErrorRenderer('text/html', router\error_renderer::class);
@@ -234,10 +264,26 @@ class router {
             match ($name) {
                 route_loader_interface::ROUTE_GROUP_API => $this->configure_api_route($collection),
                 route_loader_interface::ROUTE_GROUP_PAGE => $this->configure_standard_route($collection),
+                route_loader_interface::ROUTE_GROUP_OAUTH2 => $this->configure_oauth2_route($collection),
                 route_loader_interface::ROUTE_GROUP_SHIM => $this->configure_shim_route($collection),
                 route_loader_interface::ROUTE_GROUP_SHORTLINK => array_walk($collection, [$this, 'configure_shortlink_route']),
                 default => null,
             };
+        }
+
+        $nodebugcollections = [
+            $routegroups[route_loader_interface::ROUTE_GROUP_API] ?? null,
+            $routegroups[route_loader_interface::ROUTE_GROUP_SHIM] ?? null,
+            ...($routegroups[route_loader_interface::ROUTE_GROUP_SHORTLINK] ?? []),
+            $routegroups[route_loader_interface::ROUTE_BATCH_API] ?? null,
+        ];
+        foreach ($this->app->getRouteCollector()->getRoutes() as $route) {
+            foreach ([$route, ...$route->getGroups()] as $collection) {
+                if (in_array($collection, $nodebugcollections, true)) {
+                    $route->setArgument(no_debug_display_middleware::class, '1');
+                    break;
+                }
+            }
         }
     }
 
@@ -248,11 +294,30 @@ class router {
      */
     protected function configure_api_route(RouteGroupInterface $group): void {
         $group
-            ->add(di::get(error_handling_middleware::class))
             // Add a Middleware to set the CORS headers for all REST Responses.
             ->add(di::get(cors_middleware::class))
+            ->add(di::get(api_validation_middleware::class))
             ->add(di::get(moodle_api_authentication_middleware::class))
-            ->add(di::get(validation_middleware::class));
+            ->add(di::get(error_handling_middleware::class))
+
+            // Add a Middleware to set the Cache-Control headers for all REST Responses.
+            ->add(di::get(cache_control_middleware::class))
+            ->add(di::get(deprecated_api_route_middleware::class));
+
+    }
+
+    /**
+     * Configure the OAUth2 Route Middleware.
+     *
+     * @param RouteGroupInterface $group
+     * @return void
+     */
+    protected function configure_oauth2_route(RouteGroupInterface $group): void {
+        $group
+            ->add(di::get(cors_middleware::class))
+            ->add(di::get(moodle_authentication_middleware::class))
+            ->add(di::get(cache_control_middleware::class));
+
     }
 
     /**
@@ -296,13 +361,27 @@ class router {
         global $CFG;
 
         // Note: Slim uses a file cache and is not compatible with MUC.
-        $this->app->getRouteCollector()->setCacheFile(
-            sprintf(
-                "%s/routes.%s.cache",
-                $CFG->cachedir,
-                sha1($this->basepath),
-            ),
+        $cachefile = sprintf(
+            "%s/routes.%s.cache",
+            $CFG->cachedir,
+            sha1($this->basepath),
         );
+
+        if (file_exists($cachefile)) {
+            $this->app->getRouteCollector()->setCacheFile($cachefile);
+            return;
+        }
+
+        // FastRoute writes the cache file in place, so a parallel request can read it half written and fail.
+        // Have it write a file of our own, and move that into place at the end of the request.
+        // A plain shutdown function is used because routes like the ESM one stop after config.
+        $tempfile = $cachefile . '.' . uniqid(more_entropy: true) . '.tmp';
+        $this->app->getRouteCollector()->setCacheFile($tempfile);
+        register_shutdown_function(function () use ($tempfile, $cachefile): void {
+            if (file_exists($tempfile) && !@rename($tempfile, $cachefile)) {
+                @unlink($tempfile);
+            }
+        });
     }
 
     /**

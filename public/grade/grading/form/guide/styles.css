@@ -35,6 +35,10 @@
     border-color: #ee2;
 }
 
+.gradingform_guide.view {
+    padding-bottom: var(--mds-spacing-lg);
+}
+
 .gradingform_guide.editor .criterion .controls,
 .gradingform_guide .criterion .description,
 .gradingform_guide .criterion .remark {
@@ -57,7 +61,7 @@
 }
 
 .gradingform_guide .criterion.even {
-    background: #f0f0f0;
+    background: var(--bs-secondary-bg);
 }
 
 .gradingform_guide .criterion .description {
@@ -79,7 +83,7 @@
 
 .gradingform_guide .plainvalue.empty {
     font-style: italic;
-    color: #aaa;
+    color: #555;
 }
 
 .gradingform_guide .plainvalue.editname {

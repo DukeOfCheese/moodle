@@ -24,13 +24,13 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2025100600;
-$plugin->requires  = 2025092600;
+$plugin->version   = 2026100500;
+$plugin->requires  = 2026100200;
 
 $plugin->component = 'qtype_ddmarker';
 $plugin->maturity  = MATURITY_STABLE;
 
 $plugin->dependencies = [
-    'qtype_gapselect'     => 2025092600,
-    'qtype_ddimageortext' => 2025092600,
+    'qtype_gapselect'     => 2026100200,
+    'qtype_ddimageortext' => 2026100200,
 ];

@@ -37,7 +37,7 @@ Feature: Assign group override
   Scenario: Add, modify then delete a group override
     Given I am on the "Test assignment name" Activity page logged in as teacher1
     When I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
+    And I set the field "Overrides" to "Group overrides"
     And I press "Add group override"
     And I set the following fields to these values:
       | Override group | Group 1              |
@@ -53,15 +53,14 @@ Feature: Assign group override
     And I press "Continue"
     And I should not see "Group 1"
 
-  Scenario: Duplicate a user override
-    Given I am on the "Test assignment name" Activity page logged in as teacher1
+  @javascript
+  Scenario: Duplicate a group override
+    Given the following "mod_assign > group overrides" exist:
+      | assignment            | group | duedate              |
+      | Test assignment name  | G1    | ##1 Jan 2020 08:00## |
+    And I am on the "Test assignment name" Activity page logged in as teacher1
     When I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
-    And I press "Add group override"
-    And I set the following fields to these values:
-      | Override group | Group 1              |
-      | Due date       | ##1 Jan 2020 08:00## |
-    And I press "Save"
+    And I set the field "Overrides" to "Group overrides"
     Then I should see "Wednesday, 1 January 2020, 8:00"
     And I click on "copy" "link"
     And I set the following fields to these values:
@@ -71,30 +70,27 @@ Feature: Assign group override
     And I should see "Tuesday, 1 January 2030, 8:00"
     And I should see "Group 2"
 
+  @javascript
   Scenario: Allow a group to have a different due date
-    Given I am on the "Test assignment name" Activity page logged in as teacher1
-    When I navigate to "Settings" in current page administration
+    Given the following "mod_assign > group overrides" exist:
+      | assignment            | group | duedate              |
+      | Test assignment name  | G1    | ##1 Jan 2020 08:00## |
+    When I am on the "Test assignment name" Activity page logged in as teacher1
+    And I navigate to "Settings" in current page administration
     And I set the following fields to these values:
       | Allow submissions from | disabled             |
       | Due date               | ##1 Jan 2000 08:00## |
       | Cut-off date           | disabled             |
     And I press "Save and display"
-    And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
-    And I press "Add group override"
-    And I set the following fields to these values:
-      | Override group | Group 1              |
-      | Due date       | ##1 Jan 2020 08:00## |
-    And I press "Save"
-    And I should see "Wednesday, 1 January 2020, 8:00"
-    And I log out
     And I am on the "Test assignment name" Activity page logged in as student2
     Then the activity date in "Test assignment name" should contain "Due: Saturday, 1 January 2000, 8:00"
-    And I log out
     And I am on the "Test assignment name" Activity page logged in as student1
     And the activity date in "Test assignment name" should contain "Due: Wednesday, 1 January 2020, 8:00"
 
   Scenario: Allow a group to have a different cut off date
+    Given the following "mod_assign > group overrides" exist:
+      | assignment            | group | cutoffdate           |
+      | Test assignment name  | G1    | ##1 Jan 2030 08:00## |
     Given I am on the "Test assignment name" Activity page logged in as teacher1
     When I navigate to "Settings" in current page administration
     And I set the following fields to these values:
@@ -102,42 +98,26 @@ Feature: Assign group override
       | Allow submissions from | disabled             |
       | Cut-off date           | ##1 Jan 2000 08:00## |
     And I press "Save and display"
-    And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
-    And I press "Add group override"
-    And I set the following fields to these values:
-      | Override group | Group 1              |
-      | Cut-off date   | ##1 Jan 2030 08:00## |
-    And I press "Save"
-    And I should see "Tuesday, 1 January 2030, 8:00"
-    And I log out
     And I am on the "Test assignment name" Activity page logged in as student2
     Then I should not see "You have not made a submission yet."
-    And I log out
     And I am on the "Test assignment name" Activity page logged in as student1
     And I should see "No submissions have been made yet"
 
+  @javascript
   Scenario: Allow a group to have a different start date
-    Given I am on the "Test assignment name" Activity page logged in as teacher1
+    Given the following "mod_assign > group overrides" exist:
+      | assignment            | group | allowsubmissionsfromdate  |
+      | Test assignment name  | G1    | ##1 Jan 2015 08:00##      |
+    And I am on the "Test assignment name" Activity page logged in as teacher1
     When I navigate to "Settings" in current page administration
     And I set the following fields to these values:
       | Due date               | disabled                 |
       | Allow submissions from | ##1 January 2030 08:00## |
       | Cut-off date           | disabled                 |
     And I press "Save and display"
-    And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
-    And I press "Add group override"
-    And I set the following fields to these values:
-      | Override group         | Group 1              |
-      | Allow submissions from | ##1 Jan 2015 08:00## |
-    And I press "Save"
-    And I should see "Thursday, 1 January 2015, 8:00"
-    And I log out
     And I am on the "Test assignment name" Activity page logged in as student2
     Then the activity date in "Test assignment name" should contain "Opens: Tuesday, 1 January 2030, 8:00"
     And I should not see "Add submission"
-    And I log out
     And I am on the "Test assignment name" Activity page logged in as student1
     And I should not see "Tuesday, 1 January 2030, 8:00"
 
@@ -152,7 +132,7 @@ Feature: Assign group override
       | Group mode             | Visible groups           |
     And I press "Save and display"
     And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
+    And I set the field "Overrides" to "Group overrides"
     And I press "Add group override"
     And I set the following fields to these values:
       | Override group         | Group 1                  |
@@ -177,6 +157,7 @@ Feature: Assign group override
     And I am on the "Test assignment name" Activity page logged in as student3
     And the activity date in "Test assignment name" should contain "Opens: Tuesday, 1 January 2030, 8:00"
 
+  @javascript
   Scenario: Override a group when teacher is in no group, and does not have accessallgroups permission, and the activity's group mode is "separate groups"
     Given the following "permission overrides" exist:
       | capability                  | permission | role           | contextlevel | reference |
@@ -186,10 +167,11 @@ Feature: Assign group override
       | assign   | Assignment 2 | Assignment 2 description | C1     | 1         |
     And I am on the "Assignment 2" Activity page logged in as teacher1
     When I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
+    And I set the field "Overrides" to "Group overrides"
     Then I should see "There are no groups in this course."
     And the "Add group override" "button" should be disabled
 
+  @javascript
   Scenario: A teacher without accessallgroups permission should only be able to add group override for groups that he/she is a member of,
         when the activity's group mode is "separate groups"
     Given the following "permission overrides" exist:
@@ -203,11 +185,12 @@ Feature: Assign group override
       | teacher1 | G1    |
     And I am on the "Assignment 2" Activity page logged in as teacher1
     When I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
+    And I set the field "Overrides" to "Group overrides"
     And I press "Add group override"
     Then the "Override group" select box should contain "Group 1"
     And the "Override group" select box should not contain "Group 2"
 
+  @javascript
   Scenario: A teacher without accessallgroups permission should only be able to see the group overrides for groups that he/she is a member of,
         when the activity's group mode is "separate groups"
     Given the following "permission overrides" exist:
@@ -219,26 +202,17 @@ Feature: Assign group override
     And the following "group members" exist:
       | user     | group |
       | teacher1 | G1    |
-    And I am on the "Assignment 2" Activity page logged in as admin
-    And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
-    And I press "Add group override"
-    And I set the following fields to these values:
-      | Override group         | Group 1                  |
-      | Allow submissions from | ##1 January 2020 08:00## |
-    And I press "Save and enter another override"
-    And I set the following fields to these values:
-      | Override group         | Group 2                  |
-      | Allow submissions from | ##1 January 2020 08:00## |
-    And I press "Save"
-    And I log out
-
+    And the following "mod_assign > group overrides" exist:
+      | assignment    | group | allowsubmissionsfromdate  |
+      | Assignment 2  | G1    | ##1 Jan 2020 08:00##      |
+      | Assignment 2  | G2    | ##1 Jan 2020 08:00##      |
     When I am on the "Assignment 2" Activity page logged in as teacher1
     And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
+    And I set the field "Overrides" to "Group overrides"
     Then I should see "Group 1" in the ".generaltable" "css_element"
     And I should not see "Group 2" in the ".generaltable" "css_element"
 
+  @javascript
   Scenario: "Not visible" groups should not be available for group overrides
     Given the following "groups" exist:
       | name                                 | course | idnumber | visibility | participation |
@@ -250,7 +224,7 @@ Feature: Assign group override
       | Only visible to members/Non-Participation | C1     | MN       | 1          | 0             |
     When I am on the "Test assignment name" Activity page logged in as teacher1
     And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
+    And I set the field "Overrides" to "Group overrides"
     And I press "Add group override"
     Then I should see "Visible to everyone/Participation" in the "Override group" "select"
     And I should see "Visible to everyone/Non-Participation" in the "Override group" "select"
@@ -275,15 +249,10 @@ Feature: Assign group override
     And the following "mod_assign > submissions" exist:
       | assign                | user      | onlinetext                        |
       | Test assignment name  | student1  | I'm the student first submission  |
-    # Add a group override with a due date set in the future.
+    And the following "mod_assign > group overrides" exist:
+      | assignment               | group | duedate            |
+      | Test assignment penalty  | G1    | ##tomorrow +1day## |
     And I am on the "Test assignment penalty" Activity page logged in as teacher1
-    And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
-    And I press "Add group override"
-    And I set the following fields to these values:
-      | Override group | Group 1            |
-      | Due date       | ##tomorrow +1day## |
-    And I press "Save"
     And I change window size to "large"
     And I go to "Sam1 Student1" "Test assignment penalty" activity advanced grading page
     And I set the field "Grade out of 100" to "90"
@@ -294,7 +263,7 @@ Feature: Assign group override
     And "Sam1 Student1" row "Final grade" column of "submissions" table should contain "90.00"
     # Modify the group override by changing the due date to a past date.
     And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
+    And I set the field "Overrides" to "Group overrides"
     And I click on "Edit" "link" in the "Group 1" "table_row"
     When I set the following fields to these values:
       | Recalculate penalty | Yes                |
@@ -305,7 +274,7 @@ Feature: Assign group override
     And "Sam1 Student1" row "Final grade" column of "submissions" table should contain "80.00"
     # Delete the group override.
     And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
+    And I set the field "Overrides" to "Group overrides"
     And I click on "Delete" "link" in the "Group 1" "table_row"
     And I click on "Recalculate penalty for user(s) in the override" "checkbox" in the "Confirm" "dialogue"
     And I click on "Continue" "button" in the "Confirm" "dialogue"
@@ -327,28 +296,15 @@ Feature: Assign group override
     And I press "Save and display"
     When I log in as "student1"
     Then I should see "##tomorrow##%A, %d %B %Y##" in the "Timeline" "block"
-    And I am on the "Test assignment name" "assign activity" page logged in as teacher1
-    And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
-    And I press "Add group override"
-    And I set the following fields to these values:
-      | Override group         | Group 1            |
-      | Allow submissions from | ##tomorrow##       |
-      | Due date               | ##tomorrow +1day## |
-    And I press "Save"
-    And I log in as "student1"
+    And the following "mod_assign > group overrides" exist:
+      | assignment            | group | allowsubmissionsfromdate | duedate            |
+      | Test assignment name  | G1    | ##tomorrow##             | ##tomorrow +1day## |
+    And I reload the page
     And I should see "##tomorrow +1day##%A, %d %B %Y##" in the "Timeline" "block"
-    And I am on the "Test assignment name" "assign activity" page logged in as teacher1
-    And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
-    And I press "Add group override"
-    And I set the following fields to these values:
-      | Override group         | Group 2             |
-      | Allow submissions from | ##tomorrow +1day##  |
-      | Due date               | ##tomorrow +3days## |
-    And I press "Save"
-    And I click on "Move up" "link" in the "Group 2" "table_row"
-    And I log in as "student1"
+    And the following "mod_assign > group overrides" exist:
+      | assignment            | group | allowsubmissionsfromdate | duedate             |
+      | Test assignment name  | G2    | ##tomorrow +1day##       | ##tomorrow +3days## |
+    And I reload the page
     And I should see "##tomorrow +3days##%A, %d %B %Y##" in the "Timeline" "block"
 
   @javascript
@@ -363,25 +319,13 @@ Feature: Assign group override
       | allowsubmissionsfromdate           | ##today##    |
       | duedate                            | ##tomorrow## |
     And I press "Save and display"
-    And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
-    And I press "Add group override"
-    And I set the following fields to these values:
-      | Override group         | Group 1            |
-      | Allow submissions from | ##tomorrow##       |
-      | Due date               | ##tomorrow +1day## |
-    And I press "Save"
-    And I press "Add group override"
-    And I set the following fields to these values:
-      | Override group         | Group 2             |
-      | Allow submissions from | ##tomorrow +1day##  |
-      | Due date               | ##tomorrow +3days## |
-    And I navigate to "Overrides > Add user override" in current page administration
-    And I set the following fields to these values:
-      | Override user            | Sam1 Student1     |
-      | allowsubmissionsfromdate | ##tomorrow##      |
-      | duedate                  | ##tomorrow noon## |
-    And I press "Save"
+    And the following "mod_assign > group overrides" exist:
+      | assignment            | group | allowsubmissionsfromdate  | duedate            |
+      | Test assignment name  | G1    | ##tomorrow##              | ##tomorrow +1day## |
+      | Test assignment name  | G2    | ##tomorrow +1day##        | ##tomorrow +3day## |
+    And the following "mod_assign > user overrides" exist:
+      | assignment            | user     | allowsubmissionsfromdate | duedate           |
+      | Test assignment name  | student1 | ##tomorrow##             | ##tomorrow noon## |
     When I log in as "student1"
     Then I should see "##tomorrow noon##%A, %d %B %Y##" in the "Timeline" "block"
 
@@ -390,22 +334,13 @@ Feature: Assign group override
     Given the following "group members" exist:
       | user     | group |
       | student1 | G2    |
-    And I am on the "Test assignment name" "assign activity" page logged in as teacher1
-    And I navigate to "Overrides" in current page administration
-    And I select "Group overrides" from the "jump" singleselect
-    And I press "Add group override"
-    And I set the following fields to these values:
-      | Override group         | Group 2             |
-      | Allow submissions from | ##tomorrow +1day##  |
-      | Due date               | ##tomorrow +3days## |
-    And I navigate to "Overrides > Add user override" in current page administration
-    And I set the following fields to these values:
-      | Override user            | Sam1 Student1     |
-      | allowsubmissionsfromdate | ##tomorrow##      |
-      | duedate                  | ##tomorrow noon## |
-    And I press "Save"
-    And I am on "Course 1" course homepage
-    And I navigate to course participants
+    And the following "mod_assign > group overrides" exist:
+      | assignment            | group | allowsubmissionsfromdate  | duedate             |
+      | Test assignment name  | G2    | ##tomorrow +1day##        | ##tomorrow +3days## |
+    And the following "mod_assign > user overrides" exist:
+      | assignment            | user     | allowsubmissionsfromdate | duedate           |
+      | Test assignment name  | student1 | ##tomorrow##             | ##tomorrow noon## |
+    And I am on the "C1" "enrolled users" page logged in as "teacher1"
     And I click on "Unenrol" "icon" in the "student1" "table_row"
     And I click on "Unenrol" "button" in the "Unenrol" "dialogue"
     When I log in as "student1"

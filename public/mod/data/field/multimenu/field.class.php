@@ -74,7 +74,7 @@ class data_field_multimenu extends data_field_base {
         $str .= '<input name="field_' . $this->field->id . '[xxx]" type="hidden" value="xxx"/>'; // hidden field - needed for empty selection
 
         $str .= '<label for="field_' . $this->field->id . '">';
-        $str .= '<legend><span class="accesshide">' . s($this->field->name);
+        $str .= '<legend><span class="visually-hidden">' . s($this->field->name);
 
         if ($this->field->required) {
             $str .= '&nbsp;' . get_string('requiredelement', 'form') . '</span></legend>';
@@ -119,7 +119,7 @@ class data_field_multimenu extends data_field_base {
 
         static $c = 0;
 
-        $str = '<label class="accesshide" for="f_' . $this->field->id . '">' . s($this->field->name) . '</label>';
+        $str = '<label class="visually-hidden" for="f_' . $this->field->id . '">' . s($this->field->name) . '</label>';
         $str .= '<select id="f_'.$this->field->id.'" name="f_'.$this->field->id.'[]" multiple="multiple" class="form-control">';
 
         // display only used options
@@ -272,7 +272,7 @@ class data_field_multimenu extends data_field_base {
 
     function display_browse_field($recordid, $template) {
         $content = $this->get_data_content($recordid);
-        if (!$content || empty($content->content)) {
+        if (!$content || !isset($content->content)) {
             return '';
         }
         $options = explode("\n", $this->field->param1);

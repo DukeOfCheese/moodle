@@ -1344,8 +1344,9 @@ class block_manager {
 
         $controls = array();
         $actionurl = $this->page->url->out(false, array('sesskey'=> sesskey()));
-        $blocktitle = $block->title;
-        if (empty($blocktitle)) {
+
+        $blocktitle = (string) $block->title;
+        if ($blocktitle === '') {
             $blocktitle = $block->arialabel;
         }
 
@@ -2466,7 +2467,7 @@ function block_add_block_ui($page, $output) {
 
     $actionurl = new moodle_url($page->url, array('sesskey'=>sesskey()));
     $select = new single_select($actionurl, 'bui_addblock', $menu, null, array(''=>get_string('adddots')), 'add_block');
-    $select->set_label(get_string('addblock'), array('class'=>'accesshide'));
+    $select->set_label(get_string('addblock'), ['class' => 'visually-hidden']);
     $bc->content = $OUTPUT->render($select);
     return $bc;
 }
@@ -2817,11 +2818,12 @@ function blocks_add_default_system_blocks() {
 
     $page->blocks->add_blocks($page->blocks->filter_nonexistent_blocks([
         BLOCK_POS_RIGHT => [
+            'calendar_month',
             'recentlyaccesseditems',
         ],
         'content' => [
+            'myoverview',
             'timeline',
-            'calendar_month',
         ]]),
         'my-index',
         $subpagepattern

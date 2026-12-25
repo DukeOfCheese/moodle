@@ -11,13 +11,23 @@ body {
     position: fixed;
     right: 0;
     left: 0;
-    height: $stickyfooter-height;
-    bottom: calc(#{$stickyfooter-height} * -1);
-    transition: bottom .5s;
+    bottom: 0;
+    transform: translateY(100%);
+    transition: transform .5s;
+    will-change: transform;
     // Sticky footer overlays the main content, but not the page layout.
     z-index: map-get($zindex-levels, 3);
-    box-shadow: 0 0 1rem rgba($black, .15);
     font-size: calc(#{$font-size-base} * 1.10);
+
+    .sticky-footer-content-wrapper {
+        height: $stickyfooter-height;
+    }
+
+    .sticky-footer-supplementary-wrapper {
+        height: $stickyfooter-supplementary-height;
+        font-size: $font-size-base;
+    }
+
     // Adjust sticky footer width to the main content area.
     .sticky-footer-content {
         overflow: hidden;
@@ -28,15 +38,17 @@ body {
             }
         }
     }
+
     // Adjust sticky footer width when drawers are open.
-    .sticky-footer-content-wrapper {
+    .sticky-footer-content-wrapper,
+    .sticky-footer-supplementary-wrapper {
         @include transition(0.2s);
         @include media-breakpoint-up(lg) {
             .drawers {
                 padding: 0 3rem;
             }
             .show-drawer-left & {
-                margin-left: $drawer-left-width;
+                margin-left: var(--drawer-index-width-effective);
                 padding: 0 3rem 0 1rem;
             }
             .show-drawer-right & {
@@ -54,10 +66,37 @@ body {
     [data-groupname="buttonar"] {
         width: 100%;
     }
+
+    .hasstickyfooter & {
+        transform: translateY(0);
+    }
 }
 
-.hasstickyfooter .stickyfooter {
-    bottom: 0;
+// Keep keyboard focus clear of the footer when the browser scrolls a focused element into view (WCAG 2.4.11).
+// The extra gap keeps the focus ring visible above the footer edge.
+html:has(> body.hasstickyfooter) {
+    scroll-padding-bottom: calc(var(--sticky-footer-total-height, #{$stickyfooter-height}) + #{$mds-spacing-xs});
+}
+
+.sticky-footer-supplementary-wrapper:has(.sticky-footer-supplementary) {
+    + .sticky-footer-content-wrapper {
+        border-top: 1px solid $border-color;
+    }
+}
+
+/* Course linear navigation fixes for sticky footer. */
+
+.stickyfooter .course-linear-navigation {
+    max-width: $course-content-maxwidth;
+    .course-linear-navigation-completion {
+        .btn {
+            font-size: $btn-font-size-sm;
+            min-height: map-get($iconsizes, 5);
+        }
+        .completion-status {
+            font-size: $font-size-base;
+        }
+    }
 }
 
 /* Standard components fixes for sticky footer. */

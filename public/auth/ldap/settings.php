@@ -85,11 +85,6 @@ if ($ADMIN->fulltree) {
         $settings->add(new admin_setting_heading('auth_ldap/ldapbindsettings',
                 new lang_string('auth_ldap_bind_settings', 'auth_ldap'), ''));
 
-        // Store Password in DB.
-        $settings->add(new admin_setting_configselect('auth_ldap/preventpassindb',
-                new lang_string('auth_ldap_preventpassindb_key', 'auth_ldap'),
-                new lang_string('auth_ldap_preventpassindb', 'auth_ldap'), 0 , $yesno));
-
         // User ID.
         $settings->add(new admin_setting_configtext('auth_ldap/bind_dn',
                 get_string('auth_ldap_bind_dn_key', 'auth_ldap'),
@@ -335,7 +330,7 @@ if ($ADMIN->fulltree) {
     }
 
     // Display locking / mapping of profile fields.
-    $authplugin = get_auth_plugin('ldap');
+    $authplugin = \core\di::get(\core\authentication::class)->get_plugin('ldap');
     $help  = get_string('auth_ldapextrafields', 'auth_ldap');
     $help .= get_string('auth_updatelocal_expl', 'auth');
     $help .= get_string('auth_fieldlock_expl', 'auth');

@@ -197,12 +197,74 @@ class behat_general extends behat_base {
                     $this->execute_js_on_node($iframe, "{{ELEMENT}}.name = '{$iframename}';");
                 }
                 $context->getSession()->switchToIFrame($iframename);
+                // Wait until the iframe is completely loaded and all pending operations complete.
+                $context->getSession()->wait(behat_base::get_extended_timeout(), behat_base::PAGE_READY_JS);
 
                 // If no exception we are done.
                 return true;
             },
             behat_base::get_extended_timeout()
         );
+    }
+
+    /**
+     * Wait until the specified iframe is interactable (visible, sized, and not occluded).
+     *
+     * @Given /^I wait until "(?P<iframe_name_string>(?:[^"]|\\")*)" iframe is interactable$/
+     * @Given /^I wait until "(?P<iframe_name_string>(?:[^"]|\\")*)" class iframe is interactable$/
+     * @param string $name The name or class of the iframe
+     */
+    public function wait_until_iframe_interactable(string $name): void {
+        if (!$this->running_javascript()) {
+            throw new DriverException(
+                'iFrame interactability checks are disabled in scenarios without Javascript support',
+            );
+        }
+        $this->spin(
+            function ($context) use ($name) {
+                $iframe = $context->find('iframe', $name);
+                $scrolljs = '{{ELEMENT}}.scrollIntoView({behavior: "auto", block: "center", inline: "center"});';
+                $this->execute_js_on_node($iframe, $scrolljs);
+                $this->ensure_node_is_visible($iframe);
+
+                // Check that the iframe is not occluded at its center point.
+                $iframexpath = $iframe->getXpath();
+                $js = <<<EOF
+                    (function() {
+                        const xpath = "{$iframexpath}";
+                        const el = document.evaluate(
+                            xpath,
+                            document,
+                            null,
+                            XPathResult.FIRST_ORDERED_NODE_TYPE,
+                            null
+                        ).singleNodeValue;
+                        if (!el) { return false; }
+                        const rect = el.getBoundingClientRect();
+                        if (rect.width === 0 || rect.height === 0) { return false; }
+                        const x = rect.left + rect.width / 2;
+                        const y = rect.top + rect.height / 2;
+                        const target = document.elementFromPoint(x, y);
+                        return target === el || el.contains(target);
+                    })()
+                EOF;
+
+                return (bool) $this->evaluate_script($js);
+            },
+            behat_base::get_extended_timeout()
+        );
+    }
+
+    /**
+     * Wait until the specified iframe is interactable (visible, sized, and not occluded) and switche to it.
+     *
+     * @Given /^I wait until "(?P<iframe_name_string>(?:[^"]|\\")*)" iframe is interactable and switch to it$/
+     * @Given /^I wait until "(?P<iframe_name_string>(?:[^"]|\\")*)" class iframe is interactable and switch to it$/
+     * @param string $name The name of the iframe
+     */
+    public function wait_until_iframe_interactable_and_switch_to(string $name): void {
+        $this->wait_until_iframe_interactable($name);
+        $this->switch_to_iframe($name);
     }
 
     /**
@@ -424,6 +486,22 @@ class behat_general extends behat_base {
     public function i_click_on($element, $selectortype) {
         // Gets the node based on the requested selector type and locator.
         $this->get_selected_node($selectortype, $element)->click();
+    }
+
+    /**
+     * Sets the focus on an element, generating a focus JS event.
+     *
+     * @When /^I set the focus on the "(?P<element_string>(?:[^"]|\\")*)" "(?P<selector_string>[^"]*)"$/
+     * @param string $element Element we look for
+     * @param string $selectortype The type of what we look for
+     */
+    public function i_set_the_focus_on_the($element, $selectortype) {
+        if (!$this->running_javascript()) {
+            throw new ExpectationException('Can\'t set the focus on "' . $element . '" in non-js mode', $this->getSession());
+        }
+        // Gets the node based on the requested selector type and locator.
+        $node = $this->get_selected_node($selectortype, $element);
+        $node->focus();
     }
 
     /**
@@ -1693,8 +1771,9 @@ EOF;
     /**
      * Given the text of a link, download the linked file and return the contents.
      *
-     * A helper method used by the steps in {@see behat_download}, and the legacy
-     * {@see following_should_download_bytes()} and {@see following_should_download_between_and_bytes()}.
+     * A helper method used by the legacy {@see following_should_download_bytes()} and
+     * {@see following_should_download_between_and_bytes()} steps. New code should use
+     * {@see behat_download::download_file()}, which works with any element, not just links.
      *
      * @param string $link the text of the link.
      * @param string $containerlocator optional container element locator.
@@ -1703,34 +1782,12 @@ EOF;
      * @return string the content of the downloaded file.
      */
     public function download_file_from_link(string $link, string $containerlocator = '', string $containertype = ''): string {
-
-        // Find the link.
-        if ($containerlocator !== '' && $containertype !== '') {
-            $linknode = $this->get_node_in_container('link', $link, $containertype, $containerlocator);
-        } else {
-            $linknode = $this->find_link($link);
-        }
-
-        $this->ensure_node_is_visible($linknode);
-
-        // Get the href and check it.
-        $url = $linknode->getAttribute('href');
-        if (!$url) {
-            throw new ExpectationException(
-                'Download link does not have href attribute',
-                $this->getSession()
-            );
-        }
-        if (!preg_match('~^https?://~', $url)) {
-            throw new ExpectationException(
-                'Download link not an absolute URL: ' . $url,
-                $this->getSession()
-            );
-        }
-
-        // Download the URL and check the size.
-        $session = $this->getSession()->getCookie('MoodleSession');
-        return download_file_content($url, ['Cookie' => 'MoodleSession=' . $session]);
+        return behat_context_helper::get('behat_download')->download_file(
+            $link,
+            $containerlocator,
+            $containertype,
+            'link',
+        );
     }
 
     /**
@@ -2225,6 +2282,23 @@ EOF;
         }
 
         throw new \Moodle\BehatExtension\Exception\SkippedException();
+    }
+
+    /**
+     * Skips the current scenario if the run was started with a colour mode.
+     *
+     * The --colourmode option overrides the colour mode settings of the site, so a scenario about those settings
+     * cannot assert anything while it is in use.
+     *
+     * @Given the run is not using a colour mode
+     * @throws \Moodle\BehatExtension\Exception\SkippedException
+     */
+    public function the_run_is_not_using_a_colour_mode(): void {
+        if (behat_config_manager::get_behat_run_config_value('colourmode')) {
+            throw new \Moodle\BehatExtension\Exception\SkippedException(
+                'Skipping this scenario because the run was started with a colour mode.'
+            );
+        }
     }
 
     /**
@@ -2820,5 +2894,124 @@ EOF;
     public function the_time_is_no_longer_frozen(): void {
         unset_config('behat_frozen_clock');
         \core\di::set(\core\clock::class, new \core\system_clock());
+    }
+
+    /**
+     * Drops a file (using a synthetic HTML5 DragEvent) onto a target element.
+     *
+     * This step is the HTML5 equivalent of {@see i_drag_and_i_drop_it_in()}: it dispatches a
+     * real `dragenter` / `dragover` / `drop` sequence with a `DataTransfer` containing a `File`
+     * object. It is the only reliable way to exercise drop zones backed by `dndupload.js` and
+     * similar code paths in Behat, because WebDriver cannot synthesise OS-level file drag
+     * operations.
+     *
+     * The file is read from the Moodle codebase, base64-encoded server-side and rehydrated
+     * into a real `File` object inside the browser, so no temporary file handling on the SUT
+     * is required.
+     *
+     * @When /^I drop file "(?P<filepath_string>(?:[^"]|\\")*)" on "(?P<element_string>(?:[^"]|\\")*)" "(?P<selectortype_string>[^"]*)"$/
+     *
+     * @param string $filepath Path of the file relative to dirroot (e.g. `lib/tests/fixtures/empty.txt`).
+     * @param string $element Element locator for the drop target.
+     * @param string $selectortype Selector type accepted by {@see get_selector()}.
+     */
+    #[\core\attribute\example('When I drop file "lib/tests/fixtures/empty.txt" on "#section-1" "css_element"')]
+    public function i_drop_file_on(string $filepath, string $element, string $selectortype): void {
+        global $CFG;
+
+        $this->require_javascript();
+
+        $fullpath = $CFG->dirroot . DIRECTORY_SEPARATOR . ltrim($filepath, '/\\');
+        if (!is_readable($fullpath)) {
+            throw new ExpectationException(
+                "File '{$filepath}' could not be read from dirroot.",
+                $this->getSession(),
+            );
+        }
+
+        $targetnode = $this->get_selected_node($selectortype, $element);
+        $targetxpath = $targetnode->getXpath();
+
+        $payload = [
+            'name'    => basename($fullpath),
+            'type'    => mime_content_type($fullpath) ?: 'application/octet-stream',
+            'content' => base64_encode(file_get_contents($fullpath)),
+        ];
+
+        $script = <<<'JS'
+            (function(xpath, payload) {
+                const target = document.evaluate(
+                    xpath, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null
+                ).singleNodeValue;
+                if (!target) {
+                    throw new Error('Drop target not found for xpath: ' + xpath);
+                }
+
+                const bytes = Uint8Array.from(atob(payload.content), (c) => c.charCodeAt(0));
+                const file = new File([bytes], payload.name, {type: payload.type});
+
+                const dataTransfer = new DataTransfer();
+                dataTransfer.items.add(file);
+
+                const rect = target.getBoundingClientRect();
+                const eventInit = {
+                    bubbles: true,
+                    cancelable: true,
+                    composed: true,
+                    clientX: rect.left + (rect.width / 2),
+                    clientY: rect.top + (rect.height / 2),
+                    dataTransfer: dataTransfer,
+                };
+
+                target.dispatchEvent(new DragEvent('dragenter', eventInit));
+                target.dispatchEvent(new DragEvent('dragover', eventInit));
+                target.dispatchEvent(new DragEvent('drop', eventInit));
+            })(XPATH_PLACEHOLDER, PAYLOAD_PLACEHOLDER);
+        JS;
+
+        $script = str_replace(
+            ['XPATH_PLACEHOLDER', 'PAYLOAD_PLACEHOLDER'],
+            [json_encode($targetxpath), json_encode($payload)],
+            $script
+        );
+
+        $this->evaluate_script($script);
+    }
+
+    /**
+     * Make the page report an element as fullscreen, and fire the events the Fullscreen API fires.
+     *
+     * WebDriver cannot request real fullscreen without a user gesture, and headless browsers
+     * resize the page to their own screen size when it does.
+     *
+     * @Given /^"(?P<element_string>(?:[^"]|\\")*)" "(?P<selector_string>[^"]*)" is shown in fullscreen$/
+     * @param string $element Element identifier
+     * @param string $selectortype Element type
+     */
+    #[\core\attribute\example('And ".video-js" "css_element" is shown in fullscreen')]
+    public function element_is_shown_in_fullscreen(string $element, string $selectortype): void {
+        $this->require_javascript();
+        $node = $this->get_selected_node($selectortype, $element);
+        $this->execute_js_on_node($node, <<<'JS'
+            const element = {{ELEMENT}};
+            Object.defineProperty(document, 'fullscreenElement', {configurable: true, get: () => element});
+            document.dispatchEvent(new Event('fullscreenchange'));
+            window.dispatchEvent(new Event('resize'));
+        JS);
+    }
+
+    /**
+     * Undo "is shown in fullscreen", firing the events the Fullscreen API fires on exit.
+     *
+     * @Given /^I leave fullscreen$/
+     */
+    #[\core\attribute\example('And I leave fullscreen')]
+    public function i_leave_fullscreen(): void {
+        $this->require_javascript();
+        $this->execute_script(<<<'JS'
+            delete document.fullscreenElement;
+            document.dispatchEvent(new Event('fullscreenchange'));
+            window.dispatchEvent(new Event('resize'));
+        JS);
     }
 }

@@ -15,6 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 use core_external\external_api;
+use core_external\external_description;
 use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 
@@ -441,7 +442,7 @@ class core_webservice_renderer extends plugin_renderer_base {
                 case PARAM_INT:
                     $type = 'int';
                     break;
-                case PARAM_FLOAT;
+                case PARAM_FLOAT:
                     $type = 'double';
                     break;
                 default:
@@ -492,7 +493,7 @@ EOF;
                 case PARAM_INT:
                     $type = 'int';
                     break;
-                case PARAM_FLOAT;
+                case PARAM_FLOAT:
                     $type = 'double';
                     break;
                 default:
@@ -546,7 +547,7 @@ EOF;
                 case PARAM_INT:
                     $type = 'int';
                     break;
-                case PARAM_FLOAT;
+                case PARAM_FLOAT:
                     $type = 'double';
                     break;
                 default:
@@ -618,7 +619,7 @@ EOF;
                 case PARAM_INT:
                     $type = 'int';
                     break;
-                case PARAM_FLOAT;
+                case PARAM_FLOAT:
                     $type = 'double';
                     break;
                 default:

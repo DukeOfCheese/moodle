@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
+use core_course\external\helper_for_get_mods_by_courses;
 use mod_forum\local\exporters\post as post_exporter;
 use mod_forum\local\exporters\discussion as discussion_exporter;
 use core_external\external_api;
@@ -95,32 +96,34 @@ class mod_forum_external extends external_api {
                     continue;
                 }
 
-                $forum->name = \core_external\util::format_string($forum->name, $context);
-                // Format the intro before being returning using the format setting.
-                $options = array('noclean' => true);
-                [$forum->intro, $forum->introformat] = \core_external\util::format_text(
-                    $forum->intro,
-                    $forum->introformat,
-                    $context,
+                $forumdetails = helper_for_get_mods_by_courses::standard_coursemodule_element_values(
+                    $forum,
                     'mod_forum',
-                    'intro',
-                    null,
-                    $options
                 );
-                $forum->introfiles = external_util::get_area_files($context->id, 'mod_forum', 'intro', false, false);
-                $forum->lang = clean_param($forum->lang, PARAM_LANG);
+
+                unset(
+                    $forum->section,
+                    $forum->visible,
+                    $forum->groupmode,
+                    $forum->groupingid,
+                    $forum->enableaitools,
+                    $forum->enabledaiactions,
+                );
+
+                // Merge all forum instance fields on top of the standard course-module data.
+                $forumdetails = array_merge((array) $forum, $forumdetails);
 
                 // Discussions count. This function does static request cache.
-                $forum->numdiscussions = forum_count_discussions($forum, $cm, $course);
-                $forum->cmid = $forum->coursemodule;
-                $forum->cancreatediscussions = forum_user_can_post_discussion($forum, null, -1, $cm, $context);
-                $forum->istracked = forum_tp_is_tracked($forum);
-                if ($forum->istracked) {
-                    $forum->unreadpostscount = forum_tp_count_forum_unread_posts($cm, $course);
+                $forumdetails['numdiscussions'] = forum_count_discussions($forum, $cm, $course);
+                $forumdetails['cmid'] = $forum->coursemodule;
+                $forumdetails['cancreatediscussions'] = forum_user_can_post_discussion($forum, null, -1, $cm, $context);
+                $forumdetails['istracked'] = forum_tp_is_tracked($forum);
+                if (!empty($forumdetails['istracked'])) {
+                    $forumdetails['unreadpostscount'] = forum_tp_count_forum_unread_posts($cm, $course);
                 }
 
                 // Add the forum to the array to return.
-                $arrforums[$forum->id] = $forum;
+                $arrforums[$forum->id] = (object) $forumdetails;
             }
         }
 
@@ -130,7 +133,7 @@ class mod_forum_external extends external_api {
     /**
      * Describes the get_forum return value.
      *
-     * @return external_single_structure
+     * @return external_multiple_structure
      * @since Moodle 2.5
      */
     public static function get_forums_by_courses_returns() {
@@ -139,49 +142,59 @@ class mod_forum_external extends external_api {
         // Also, the return type declaration is wrong, but I am not changing it now because I don't want ot break things.
         return new external_multiple_structure(
             new external_single_structure(
-                [
-                    'id' => new external_value(PARAM_INT, 'Forum id'),
-                    'course' => new external_value(PARAM_INT, 'Course id'),
-                    'type' => new external_value(PARAM_TEXT, 'The forum type'),
-                    'name' => new external_value(PARAM_RAW, 'Forum name'),
-                    'intro' => new external_value(PARAM_RAW, 'The forum intro'),
-                    'introformat' => new external_format_value('intro'),
-                    'introfiles' => new external_files('Files in the introduction text', VALUE_OPTIONAL),
-                    'lang' => new external_value(PARAM_SAFEDIR, 'Forced activity language', VALUE_OPTIONAL),
-                    'duedate' => new external_value(PARAM_INT, 'duedate for the user', VALUE_OPTIONAL),
-                    'cutoffdate' => new external_value(PARAM_INT, 'cutoffdate for the user', VALUE_OPTIONAL),
-                    'assessed' => new external_value(PARAM_INT, 'Aggregate type'),
-                    'assesstimestart' => new external_value(PARAM_INT, 'Assess start time'),
-                    'assesstimefinish' => new external_value(PARAM_INT, 'Assess finish time'),
-                    'scale' => new external_value(PARAM_INT, 'Scale'),
-                    'grade_forum' => new external_value(PARAM_INT, 'Whole forum grade'),
-                    'grade_forum_notify' => new external_value(PARAM_INT, 'Whether to send notifications to students upon grading by default'),
-                    'maxbytes' => new external_value(PARAM_INT, 'Maximum attachment size'),
-                    'maxattachments' => new external_value(PARAM_INT, 'Maximum number of attachments'),
-                    'forcesubscribe' => new external_value(PARAM_INT, 'Force users to subscribe'),
-                    'trackingtype' => new external_value(PARAM_INT, 'Subscription mode'),
-                    'rsstype' => new external_value(PARAM_INT, 'RSS feed for this activity'),
-                    'rssarticles' => new external_value(PARAM_INT, 'Number of RSS recent articles'),
-                    'timemodified' => new external_value(PARAM_INT, 'Time modified'),
-                    'warnafter' => new external_value(PARAM_INT, 'Post threshold for warning'),
-                    'blockafter' => new external_value(PARAM_INT, 'Post threshold for blocking'),
-                    'blockperiod' => new external_value(PARAM_INT, 'Time period for blocking'),
-                    'completiondiscussions' => new external_value(PARAM_INT, 'Student must create discussions'),
-                    'completionreplies' => new external_value(PARAM_INT, 'Student must post replies'),
-                    'completionposts' => new external_value(PARAM_INT, 'Student must post discussions or replies'),
-                    'cmid' => new external_value(PARAM_INT, 'Course module id'),
-                    'numdiscussions' => new external_value(PARAM_INT, 'Number of discussions in the forum', VALUE_OPTIONAL),
-                    'cancreatediscussions' => new external_value(PARAM_BOOL, 'If the user can create discussions', VALUE_OPTIONAL),
-                    'lockdiscussionafter' => new external_value(PARAM_INT, 'After what period a discussion is locked', VALUE_OPTIONAL),
-                    'istracked' => new external_value(PARAM_BOOL, 'If the user is tracking the forum', VALUE_OPTIONAL),
-                    'unreadpostscount' => new external_value(PARAM_INT, 'The number of unread posts for tracked forums',
-                        VALUE_OPTIONAL),
-                    'showimmediately' => new external_value(
-                        PARAM_BOOL,
-                        'Whether to show replies immediately in a Q&A forum',
-                        VALUE_OPTIONAL
-                    ),
-                ],
+                array_merge(
+                    helper_for_get_mods_by_courses::standard_coursemodule_elements_returns(),
+                    [
+                        'type' => new external_value(PARAM_TEXT, 'The forum type'),
+                        'duedate' => new external_value(PARAM_INT, 'duedate for the user', VALUE_OPTIONAL),
+                        'cutoffdate' => new external_value(PARAM_INT, 'cutoffdate for the user', VALUE_OPTIONAL),
+                        'assessed' => new external_value(PARAM_INT, 'Aggregate type'),
+                        'assesstimestart' => new external_value(PARAM_INT, 'Assess start time'),
+                        'assesstimefinish' => new external_value(PARAM_INT, 'Assess finish time'),
+                        'scale' => new external_value(PARAM_INT, 'Scale'),
+                        'grade_forum' => new external_value(PARAM_INT, 'Whole forum grade'),
+                        'grade_forum_notify' => new external_value(
+                            PARAM_INT,
+                            'Whether to send notifications to students upon grading by default',
+                        ),
+                        'maxbytes' => new external_value(PARAM_INT, 'Maximum attachment size'),
+                        'maxattachments' => new external_value(PARAM_INT, 'Maximum number of attachments'),
+                        'forcesubscribe' => new external_value(PARAM_INT, 'Force users to subscribe'),
+                        'trackingtype' => new external_value(PARAM_INT, 'Subscription mode'),
+                        'rsstype' => new external_value(PARAM_INT, 'RSS feed for this activity'),
+                        'rssarticles' => new external_value(PARAM_INT, 'Number of RSS recent articles'),
+                        'timemodified' => new external_value(PARAM_INT, 'Time modified'),
+                        'warnafter' => new external_value(PARAM_INT, 'Post threshold for warning'),
+                        'blockafter' => new external_value(PARAM_INT, 'Post threshold for blocking'),
+                        'blockperiod' => new external_value(PARAM_INT, 'Time period for blocking'),
+                        'completiondiscussions' => new external_value(PARAM_INT, 'Student must create discussions'),
+                        'completionreplies' => new external_value(PARAM_INT, 'Student must post replies'),
+                        'completionposts' => new external_value(PARAM_INT, 'Student must post discussions or replies'),
+                        'cmid' => new external_value(PARAM_INT, 'Course module id'),
+                        'numdiscussions' => new external_value(PARAM_INT, 'Number of discussions in the forum', VALUE_OPTIONAL),
+                        'cancreatediscussions' => new external_value(
+                            PARAM_BOOL,
+                            'If the user can create discussions',
+                            VALUE_OPTIONAL,
+                        ),
+                        'lockdiscussionafter' => new external_value(
+                            PARAM_INT,
+                            'After what period a discussion is locked',
+                            VALUE_OPTIONAL,
+                        ),
+                        'istracked' => new external_value(PARAM_BOOL, 'If the user is tracking the forum', VALUE_OPTIONAL),
+                        'unreadpostscount' => new external_value(
+                            PARAM_INT,
+                            'The number of unread posts for tracked forums',
+                            VALUE_OPTIONAL,
+                        ),
+                        'showimmediately' => new external_value(
+                            PARAM_BOOL,
+                            'Whether to show replies immediately in a Q&A forum',
+                            VALUE_OPTIONAL,
+                        ),
+                    ],
+                ),
                 'forum'
             )
         );
@@ -197,7 +210,7 @@ class mod_forum_external extends external_api {
      * @return  array
      */
     public static function get_discussion_posts(int $discussionid, ?string $sortby, ?string $sortdirection, bool $includeinlineattachments = false) {
-        global $USER;
+        global $USER, $CFG;
         // Validate the parameter.
         $params = self::validate_parameters(self::get_discussion_posts_parameters(), [
                 'discussionid' => $discussionid,
@@ -253,8 +266,20 @@ class mod_forum_external extends external_api {
 
         $legacydatamapper = mod_forum\local\container::get_legacy_data_mapper_factory();
 
+        // Export the posts for the template before we mark them as read.
+        // This allows the template to indicate which are the new/unread ones
+        // whilst marking them as read right here and now.
+        $exportedposts = $postbuilder->build($USER, [$forum], [$discussion], $posts, $includeinlineattachments);
+
+        // Mark these posts as read.
+        if (!empty($posts)) {
+            if (!$CFG->forum_usermarksread && forum_tp_is_tracked($forum->get_id())) {
+                \mod_forum\util\read_tracking::mark_posts_read($USER, array_keys($posts));
+            }
+        }
+
         return [
-            'posts' => $postbuilder->build($USER, [$forum], [$discussion], $posts, $includeinlineattachments),
+            'posts' => $exportedposts,
             'forumid' => $discussion->get_forum_id(),
             'courseid' => $discussion->get_course_id(),
             'ratinginfo' => \core_rating\external\util::get_rating_info(
@@ -506,18 +531,22 @@ class mod_forum_external extends external_api {
                 if (forum_is_author_hidden($discussionobject, $forumrecord)) {
                     $discussionobject->userid = null;
                     $discussionobject->userfullname = null;
+                    $discussionobject->userinitials = null;
                     $discussionobject->userpictureurl = null;
 
                     $discussionobject->usermodified = null;
                     $discussionobject->usermodifiedfullname = null;
+                    $discussionobject->usermodifiedinitials = null;
                     $discussionobject->usermodifiedpictureurl = null;
 
                 } else {
                     $discussionobject->userfullname = $firstpostauthor->get_full_name();
+                    $discussionobject->userinitials = $firstpostauthor->get_initials();
                     $discussionobject->userpictureurl = $urlfactory->get_author_profile_image_url($firstpostauthor, null, 2)
                         ->out(false);
 
                     $discussionobject->usermodifiedfullname = $latestpostauthor->get_full_name();
+                    $discussionobject->usermodifiedinitials = $latestpostauthor->get_initials();
                     $discussionobject->usermodifiedpictureurl = $urlfactory->get_author_profile_image_url(
                         $latestpostauthor, null, 2)->out(false);
                 }
@@ -567,7 +596,9 @@ class mod_forum_external extends external_api {
                             'totalscore' => new external_value(PARAM_INT, 'The post message total score'),
                             'mailnow' => new external_value(PARAM_INT, 'Mail now?'),
                             'userfullname' => new external_value(PARAM_TEXT, 'Post author full name'),
+                            'userinitials' => new external_value(PARAM_NOTAGS, 'Post author initials', VALUE_OPTIONAL),
                             'usermodifiedfullname' => new external_value(PARAM_TEXT, 'Post modifier full name'),
+                            'usermodifiedinitials' => new external_value(PARAM_NOTAGS, 'Post modifier initials', VALUE_OPTIONAL),
                             'userpictureurl' => new external_value(PARAM_URL, 'Post author picture.'),
                             'usermodifiedpictureurl' => new external_value(PARAM_URL, 'Post modifier picture.'),
                             'numreplies' => new external_value(PARAM_INT, 'The number of replies in the discussion'),
@@ -698,7 +729,7 @@ class mod_forum_external extends external_api {
 
         // Mark as read if required.
         if (!$CFG->forum_usermarksread && forum_tp_is_tracked($forum)) {
-            forum_tp_mark_discussion_read($USER, $discussion->id);
+            \mod_forum\util\read_tracking::mark_discussion_read($USER, $discussion->id);
         }
 
         $result = array();
@@ -1403,6 +1434,9 @@ class mod_forum_external extends external_api {
 
         $discussionvault = $vaultfactory->get_discussion_vault();
         $discussion = $discussionvault->get_from_id($params['discussionid']);
+        if ($discussion->get_forum_id() != $forum->get_id()) {
+            throw new moodle_exception('invaliddiscussionid', 'forum');
+        }
         $legacydatamapperfactory = mod_forum\local\container::get_legacy_data_mapper_factory();
 
         $forumrecord = $legacydatamapperfactory->get_forum_data_mapper()->to_legacy_object($forum);
@@ -1492,6 +1526,9 @@ class mod_forum_external extends external_api {
 
         $discussionvault = $vaultfactory->get_discussion_vault();
         $discussion = $discussionvault->get_from_id($params['discussionid']);
+        if ($discussion->get_forum_id() != $forum->get_id()) {
+            throw new moodle_exception('invaliddiscussionid', 'forum');
+        }
 
         // If the current state doesn't equal the desired state then update the current.
         // state to the desired state.
@@ -1726,7 +1763,7 @@ class mod_forum_external extends external_api {
      * @return  array
      */
     public static function get_discussion_posts_by_userid(int $userid, int $cmid, ?string $sortby, ?string $sortdirection) {
-        global $USER, $DB;
+        global $USER, $DB, $CFG;
         // Validate the parameter.
         $params = self::validate_parameters(self::get_discussion_posts_by_userid_parameters(), [
                 'userid' => $userid,
@@ -1823,6 +1860,13 @@ class mod_forum_external extends external_api {
                     'parentposts' => $parentposts,
                 ],
             ];
+
+            // Mark these posts as read.
+            if (!empty($posts)) {
+                if (!$CFG->forum_usermarksread && forum_tp_is_tracked($forum->get_id())) {
+                    \mod_forum\util\read_tracking::mark_posts_read($USER, array_keys($posts));
+                }
+            }
         }
 
         return [
@@ -2319,5 +2363,84 @@ class mod_forum_external extends external_api {
                 'warnings' => new external_warnings()
             ]
         );
+    }
+
+    /**
+     * Returns description of mark_posts_read parameters.
+     *
+     * @return external_function_parameters
+     */
+    public static function mark_posts_read_parameters(): external_function_parameters {
+        return new external_function_parameters([
+            'postids' => new external_multiple_structure(
+                new external_value(PARAM_INT, 'The post ID to mark as read'),
+                'List of post IDs to mark as read',
+            ),
+            'discussionid' => new external_value(PARAM_INT, 'The discussion the posts belong to'),
+        ]);
+    }
+
+    /**
+     * Trigger the posts viewed event.
+     *
+     * This method differs from view_forum_discussion in that it is only
+     * interested in marking certain posts as viewed, and not an
+     * entire discussion.
+     *
+     * @param array $postids The post ids
+     * @param int $discussionid The discussion id
+     * @return bool True on success
+     */
+    public static function mark_posts_read(array $postids, int $discussionid): bool {
+        global $CFG, $DB, $USER;
+        require_once($CFG->dirroot . "/mod/forum/lib.php");
+
+        $params = self::validate_parameters(
+            self::mark_posts_read_parameters(),
+            [
+                'postids' => $postids,
+                'discussionid' => $discussionid,
+            ]
+        );
+
+        // Check permissions.
+        $discussion = $DB->get_record('forum_discussions', ['id' => $discussionid], '*', MUST_EXIST);
+        $cm = get_coursemodule_from_instance('forum', $discussion->forum, $discussion->course, false, MUST_EXIST);
+        $modcontext = context_module::instance($cm->id);
+        self::validate_context($modcontext);
+
+        require_capability('mod/forum:viewdiscussion', $modcontext, null, true, 'noviewdiscussionspermission', 'forum');
+
+        // Check the posts belong to the discussion.
+        [$insql, $params] = $DB->get_in_or_equal($postids, SQL_PARAMS_NAMED);
+        $params['discussionid'] = $discussionid;
+        $validposts = $DB->get_records_select(
+            'forum_posts',
+            "id $insql AND discussion = :discussionid",
+            $params,
+            '',
+            'id'
+        );
+
+        // Keep only valid posts.
+        $postids = array_intersect($postids, array_keys($validposts));
+        if (empty($postids)) {
+            return false;
+        }
+
+        // Mark as read if required.
+        $forum = $DB->get_record('forum', ['id' => $discussion->forum], '*', MUST_EXIST);
+        if (!$CFG->forum_usermarksread && forum_tp_is_tracked($forum)) {
+            return \mod_forum\util\read_tracking::mark_posts_read($USER, $postids);
+        }
+
+        return false;
+    }
+
+    /**
+     * Describes the data returned from mark_posts_read.
+     */
+    public static function mark_posts_read_returns(): external_value {
+        return new external_value(PARAM_BOOL, 'Returns true on success');
     }
 }

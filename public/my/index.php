@@ -50,6 +50,9 @@ if ($hassiteconfig && moodle_needs_upgrading()) {
     redirect(new moodle_url('/admin/index.php'));
 }
 
+// If site registration needs updating, redirect.
+\core\hub\registration::registration_reminder('/my/index.php');
+
 $strmymoodle = get_string('myhome');
 
 if (empty($CFG->enabledashboard)) {
@@ -58,6 +61,11 @@ if (empty($CFG->enabledashboard)) {
     if ($defaultpage == HOMEPAGE_MYCOURSES) {
         // If default page is set to "My courses", redirect to it.
         redirect(new moodle_url('/my/courses.php'));
+    } else if ($defaultpage == HOMEPAGE_SITE) {
+        redirect(new moodle_url('/'));
+    } else if ($defaultpage == HOMEPAGE_USER) {
+        // All homepage options disabled - redirect to user preferences page.
+        redirect(new moodle_url('/user/preferences.php'));
     } else {
         // Otherwise, raise an exception to inform the dashboard is disabled.
         throw new moodle_exception('error:dashboardisdisabled', 'my');
@@ -104,13 +112,17 @@ $PAGE->set_heading($pagetitle);
 
 if (!isguestuser()) {   // Skip default home page for guests
     if (get_home_page() != HOMEPAGE_MY) {
-        if (optional_param('setdefaulthome', false, PARAM_BOOL)) {
+        if (optional_param('setdefaulthome', false, PARAM_BOOL) && confirm_sesskey()) {
             set_user_preference('user_home_page_preference', HOMEPAGE_MY);
+            redirect($PAGE->url);
         } else if (!empty($CFG->defaulthomepage) && $CFG->defaulthomepage == HOMEPAGE_USER) {
             $frontpagenode = $PAGE->settingsnav->add(get_string('frontpagesettings'), null, navigation_node::TYPE_SETTING, null);
             $frontpagenode->force_open();
-            $frontpagenode->add(get_string('makethismyhome'), new moodle_url('/my/', array('setdefaulthome' => true)),
-                    navigation_node::TYPE_SETTING);
+            $frontpagenode->add(
+                get_string('makethismyhome'),
+                new moodle_url('/my/', ['setdefaulthome' => 1, 'sesskey' => sesskey()]),
+                navigation_node::TYPE_SETTING,
+            );
         }
     }
 }

@@ -195,7 +195,7 @@ class core_message_external extends external_api {
             // We are going to do some checking.
             // Code should match /messages/index.php checks.
             $success = true;
-
+            $cantsendtouser = '';
             // Check the user exists.
             if (empty($tousers[$message['touserid']])) {
                 $success = false;
@@ -212,7 +212,14 @@ class core_message_external extends external_api {
             // Check if the recipient can be messaged by the sender.
             if ($success && !\core_message\api::can_send_message($tousers[$message['touserid']]->id, $USER->id)) {
                 $success = false;
-                $errormessage = get_string('usercantbemessaged', 'message');
+                $fullname = fullname(\core_user::get_user($message['touserid']));
+                $errormessage = get_string(
+                    'usercantbemessaged',
+                    'message',
+                    $fullname
+                );
+                // Keep track of the user the message could not be sent to.
+                $cantsendtouser = $fullname;
             }
 
             // Now we can send the message (at least try).
@@ -239,6 +246,7 @@ class core_message_external extends external_api {
                     $errormessage = get_string('messageundeliveredbynotificationsettings', 'error');
                 }
                 $resultmsg['errormessage'] = $errormessage;
+                $resultmsg['cantsendtouser'] = $cantsendtouser;
             }
 
             $resultmessages[] = $resultmsg;
@@ -252,6 +260,9 @@ class core_message_external extends external_api {
                 '',
                 'id, conversationid, smallmessage, fullmessageformat, fullmessagetrust');
             $resultmessages = array_map(function($resultmessage) use ($messagerecords, $USER) {
+                if (!empty($resultmessage['errormessage'])) {
+                    return $resultmessage;
+                }
                 $id = $resultmessage['msgid'];
                 $resultmessage['conversationid'] = isset($messagerecords[$id]) ? $messagerecords[$id]->conversationid : null;
                 $resultmessage['useridfrom'] = $USER->id;
@@ -284,6 +295,7 @@ class core_message_external extends external_api {
                     'timecreated' => new external_value(PARAM_INT, 'The timecreated timestamp for the message', VALUE_OPTIONAL),
                     'conversationid' => new external_value(PARAM_INT, 'The conversation id for this message', VALUE_OPTIONAL),
                     'useridfrom' => new external_value(PARAM_INT, 'The user id who sent the message', VALUE_OPTIONAL),
+                    'cantsendtouser' => new external_value(PARAM_TEXT, 'The user that could not be sent to', VALUE_OPTIONAL),
                     'candeletemessagesforallusers' => new external_value(PARAM_BOOL,
                         'If the user can delete messages in the conversation for all users', VALUE_DEFAULT, false),
                 )
@@ -997,6 +1009,7 @@ class core_message_external extends external_api {
             array(
                 'userid' => new external_value(PARAM_INT, 'The user\'s id'),
                 'fullname' => new external_value(PARAM_NOTAGS, 'The user\'s name'),
+                'initials'    => new external_value(PARAM_NOTAGS, 'The initials of the user', VALUE_OPTIONAL),
                 'profileimageurl' => new external_value(PARAM_URL, 'User picture URL'),
                 'profileimageurlsmall' => new external_value(PARAM_URL, 'Small user picture URL'),
                 'ismessaging' => new external_value(PARAM_BOOL, 'If we are messaging the user'),
@@ -1059,6 +1072,7 @@ class core_message_external extends external_api {
         $result = [
             'id' => new external_value(PARAM_INT, 'The user id'),
             'fullname' => new external_value(PARAM_NOTAGS, 'The user\'s name'),
+            'initials'    => new external_value(PARAM_NOTAGS, 'The initials of the user', VALUE_OPTIONAL),
             'profileurl' => new external_value(PARAM_URL, 'The link to the user\'s profile page'),
             'profileimageurl' => new external_value(PARAM_URL, 'User picture URL'),
             'profileimageurlsmall' => new external_value(PARAM_URL, 'Small user picture URL'),
@@ -1256,6 +1270,7 @@ class core_message_external extends external_api {
             $contact = new \stdClass();
             $contact->userid = $message->userid;
             $contact->fullname = $message->fullname;
+            $contact->initials = $message->initials;
             $contact->profileimageurl = $message->profileimageurl;
             $contact->profileimageurlsmall = $message->profileimageurlsmall;
             $contact->messageid = $message->messageid;
@@ -3181,10 +3196,10 @@ class core_message_external extends external_api {
         $user = self::validate_preferences_permissions($params['userid']);
 
         // Filter out enabled, available system_configured and user_configured processors only.
-        $readyprocessors = array_filter(get_message_processors(), function($processor) {
+        $readyprocessors = array_filter(get_message_processors(), function ($processor) use ($user) {
             return $processor->enabled &&
                 $processor->configured &&
-                $processor->object->is_user_configured() &&
+                $processor->object->is_user_configured($user) &&
                 // Filter out processors that don't have and message preferences to configure.
                 $processor->object->has_message_preferences();
         });
@@ -3418,7 +3433,7 @@ class core_message_external extends external_api {
                 return true;
             } else {
                 // User is not a contact, so we need to check if the user is allowed to see the profile or not.
-                return user_can_view_profile($targetuser);
+                return \core\user::can_view_profile($targetuser);
             }
         });
 

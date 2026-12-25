@@ -32,13 +32,42 @@ defined('MOODLE_INTERNAL') || die();
  * @copyright 2015 Totara Learning Solutions Ltd {@link http://www.totaralms.com/}
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @author    Petr Skoda <petr.skoda@totaralms.com>
- * @covers \core_date
- * @coversDefaultClass \core_date
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_date::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_date::class)]
 final class date_test extends advanced_testcase {
     /**
-     * @covers ::get_default_php_timezone
+     * Test that the HTTP date format produces valid RFC 9110 / RFC 7231 IMF-fixdate output.
+     *
+     * The expected strings are hard-coded on purpose so that any change to the format string is caught.
+     *
+     * @param int $timestamp
+     * @param string $expected
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('http_date_format_provider')]
+    public function test_http_date_format(int $timestamp, string $expected): void {
+        $this->assertSame('D, d M Y H:i:s \G\M\T', core_date::HTTP_DATE_FORMAT);
+        $this->assertSame($expected, gmdate(core_date::HTTP_DATE_FORMAT, $timestamp));
+
+        $date = (new \DateTimeImmutable('@' . $timestamp))->setTimezone(new \DateTimeZone('UTC'));
+        $this->assertSame($expected, $date->format(core_date::HTTP_DATE_FORMAT));
+    }
+
+    /**
+     * Data provider for test_http_date_format.
+     *
+     * @return array
+     */
+    public static function http_date_format_provider(): array {
+        return [
+            'Epoch' => [0, 'Thu, 01 Jan 1970 00:00:00 GMT'],
+            'Past date' => [1700000000, 'Tue, 14 Nov 2023 22:13:20 GMT'],
+            'Single digit day is zero padded' => [1704067205, 'Mon, 01 Jan 2024 00:00:05 GMT'],
+            'Leap day' => [1709210096, 'Thu, 29 Feb 2024 12:34:56 GMT'],
+            'End of year' => [1798761599, 'Thu, 31 Dec 2026 23:59:59 GMT'],
+        ];
+    }
+
     public function test_get_default_php_timezone(): void {
         $this->resetAfterTest();
 
@@ -55,9 +84,6 @@ final class date_test extends advanced_testcase {
         $this->assertSame('GMT', core_date::get_default_php_timezone());
     }
 
-    /**
-     * @covers ::normalise_timezone
-     */
     public function test_normalise_timezone(): void {
         $this->resetAfterTest();
 
@@ -89,7 +115,7 @@ final class date_test extends advanced_testcase {
 
         $this->assertSame('Asia/Kabul', core_date::normalise_timezone(4.5));
         $this->assertSame('Asia/Kolkata', core_date::normalise_timezone(5.5));
-        $this->assertSame('Asia/Rangoon', core_date::normalise_timezone(6.5));
+        $this->assertSame('Asia/Yangon', core_date::normalise_timezone(6.5));
         $this->assertSame('Australia/Darwin', core_date::normalise_timezone('9.5'));
 
         $this->setTimezone('99', 'Pacific/Auckland');
@@ -122,9 +148,6 @@ final class date_test extends advanced_testcase {
         $this->assertSame('Pacific/Auckland', core_date::normalise_timezone($tz));
     }
 
-    /**
-     * @covers ::normalise_timezone
-     */
     public function test_windows_conversion(): void {
         $file = self::get_fixture_path('core', 'timezonewindows.xml');
 
@@ -133,16 +156,21 @@ final class date_test extends advanced_testcase {
 
         $this->assertCount(104, $matches); // NOTE: If the file contents change edit the core_date class and update this.
 
+        $defaulttz = core_date::get_default_php_timezone();
+
         foreach ($matches as $match) {
             $result = core_date::normalise_timezone($match[1]);
-            if ($result == $match[2]) {
+            if ($result === $match[2]) {
                 $this->assertSame($match[2], $result);
+            } else if ($result === $defaulttz) {
+                $this->assertSame($match[1], $defaulttz, "$match[1] unexpectedly converted to the default timezone $defaulttz");
             } else {
-                $data = new DateTime('now', new DateTimeZone($match[2]));
+                $goodzone = core_date::normalise_timezone($match[2]);
+                $data = new DateTime('now', new DateTimeZone($goodzone));
                 $expectedoffset = $data->getOffset();
                 $data = new DateTime('now', new DateTimeZone($result));
                 $resultoffset = $data->getOffset();
-                $this->assertSame($expectedoffset, $resultoffset, "$match[1] is expected to be converted to $match[2] not $result");
+                $this->assertSame($expectedoffset, $resultoffset, "$match[1] is expected to be converted to $goodzone not $result");
             }
         }
     }
@@ -179,9 +207,8 @@ final class date_test extends advanced_testcase {
 
     /**
      * We are only checking lang strings existence here, not code.
-     *
-     * @coversNothing
      */
+    #[\PHPUnit\Framework\Attributes\CoversNothing]
     public function test_timezone_all_lang_strings(): void {
         // We only run this test when PHPUNIT_LONGTEST is enabled, test_get_localised_timezone()
         // is already checking the names of a few, hopefully stable enough to be run always.
@@ -197,9 +224,6 @@ final class date_test extends advanced_testcase {
         }
     }
 
-    /**
-     * @covers ::get_localised_timezone
-     */
     public function test_get_localised_timezone(): void {
         $this->resetAfterTest();
 
@@ -233,9 +257,6 @@ final class date_test extends advanced_testcase {
         $this->assertSame('UTC', $result);
     }
 
-    /**
-     * @covers ::get_list_of_timezones
-     */
     public function test_get_list_of_timezones(): void {
         $this->resetAfterTest();
 
@@ -284,9 +305,6 @@ final class date_test extends advanced_testcase {
 
     }
 
-    /**
-     * @covers ::get_server_timezone
-     */
     public function test_get_server_timezone(): void {
         global $CFG;
         $this->resetAfterTest();
@@ -320,9 +338,6 @@ final class date_test extends advanced_testcase {
         $this->assertSame('Europe/Prague', core_date::get_server_timezone());
     }
 
-    /**
-     * @covers ::get_server_timezone_object
-     */
     public function test_get_server_timezone_object(): void {
         $this->resetAfterTest();
 
@@ -335,9 +350,6 @@ final class date_test extends advanced_testcase {
         }
     }
 
-    /**
-     * @covers ::set_default_server_timezone
-     */
     public function test_set_default_server_timezone(): void {
         global $CFG;
         $this->resetAfterTest();
@@ -437,7 +449,7 @@ final class date_test extends advanced_testcase {
             ['5.0', 'Etc/GMT-5'],
             ['5.5', 'Asia/Kolkata'],
             ['6.0', 'Etc/GMT-6'],
-            ['6.5', 'Asia/Rangoon'],
+            ['6.5', 'Asia/Yangon'],
             ['7.0', 'Etc/GMT-7'],
             ['7.5', 'Etc/GMT-7'],
             ['8.0', 'Etc/GMT-8'],
@@ -455,19 +467,15 @@ final class date_test extends advanced_testcase {
     }
 
     /**
-     * @dataProvider legacyUserTimezoneProvider
-     * @covers ::get_user_timezone
      * @param string $tz The legacy timezone.
      * @param string $expected The expected converted timezone.
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('legacyUserTimezoneProvider')]
     public function test_get_legacy_user_timezone($tz, $expected): void {
         $this->setTimezone('Australia/Perth', 'Australia/Perth');
         $this->assertEquals($expected, core_date::get_user_timezone($tz));
     }
 
-    /**
-     * @covers ::get_user_timezone
-     */
     public function test_get_user_timezone(): void {
         global $CFG, $USER;
         $this->resetAfterTest();
@@ -643,9 +651,6 @@ final class date_test extends advanced_testcase {
         restore_error_handler();
     }
 
-    /**
-     * @covers ::get_user_timezone_object
-     */
     public function test_get_user_timezone_object(): void {
         global $CFG, $USER;
         $this->resetAfterTest();
@@ -735,11 +740,11 @@ final class date_test extends advanced_testcase {
     /**
      * Test \core_date::strftime function.
      *
-     * @dataProvider get_strftime_provider
      * @param mixed $input Input passed to strftime
      * @param string $format The date format to pass to strftime, falls back to '%c' if null
      * @param string $expected The output generated by strftime
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_strftime_provider')]
     public function test_strftime(mixed $input, string $format, string $expected): void {
         $this->assertEqualsIgnoringWhitespace($expected, core_date::strftime($format, $input));
     }
@@ -799,12 +804,12 @@ final class date_test extends advanced_testcase {
     /**
      * Test \core_date::strftime function with alternate languages.
      *
-     * @dataProvider get_strftime_locale_provider
      * @param mixed $input Input passed to strftime
      * @param string $locale The locale
      * @param string $format The date format to pass to strftime, falls back to '%c' if null
      * @param string $expected The output generated by strftime
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('get_strftime_locale_provider')]
     public function test_strftime_locale(
         mixed $input,
         string $locale,

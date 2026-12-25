@@ -36,11 +36,13 @@ CVS
 /.project
 /.buildpath
 /.cache
+/.rector/cache
 .phpunit.result.cache
 phpunit.xml
 # Composer support. Do not ignore composer.json, or composer.lock. These should be shipped by us.
 composer.phar
 /vendor/
+/vendor-bin/*/vendor/
 /behat.yml
 */yui/build/*/*-coverage.js
 /public/lib/yuilib/*/build/*/*-coverage.js
@@ -50,7 +52,8 @@ atlassian-ide-plugin.xml
 /node_modules/
 /.vscode/
 moodle-plugin-ci.phar
-.eslintignore
+/.eslintignore
+.eslintignores.json
 .stylelintignore
 /jsdoc
 /public/admin/tool/componentlibrary/docs
@@ -60,3 +63,7 @@ phpcs.xml
 jsconfig.json
 UPGRADING-CURRENT.md
 .phpunit.cache
+tsconfig.aliases.json
+
+# Ignore the types for AMD code.
+/.types

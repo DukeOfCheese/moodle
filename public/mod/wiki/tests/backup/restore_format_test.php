@@ -24,6 +24,7 @@ namespace mod_wiki\backup;
  *
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\restore_wiki_activity_structure_step::class)]
 final class restore_format_test extends \advanced_testcase {
 
     /**
@@ -57,10 +58,8 @@ final class restore_format_test extends \advanced_testcase {
      *
      * @param string $format The format of the wiki.
      * @param string $expected The expected format of the wiki after duplication.
-     *
-     * @covers       \restore_wiki_activity_structure_step
-     * @dataProvider restore_format_test_provider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('restore_format_test_provider')]
     public function test_duplicating_wiki_removes_unwanted_formats(string $format, string $expected): void {
         global $DB;
 
@@ -72,7 +71,7 @@ final class restore_format_test extends \advanced_testcase {
         $course = $generator->create_course();
         $wiki = $generator->create_module('wiki', array_merge(['course' => $course->id, 'defaultformat' => $format]));
         // Duplicate the wiki.
-        $newwikicm = duplicate_module($course, get_fast_modinfo($course)->get_cm($wiki->cmid));
+        $newwikicm = \core_courseformat\formatactions::cm($course)->duplicate($wiki->cmid);
         // Verify the settings of the duplicated activity.
         $newwiki = $DB->get_record('wiki', ['id' => $newwikicm->instance]);
         $this->assertEquals($expected, $newwiki->defaultformat);

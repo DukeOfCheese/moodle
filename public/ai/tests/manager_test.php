@@ -16,11 +16,17 @@
 
 namespace core_ai;
 
+use aiplacement_editor\tests\aiactions\custom_action;
 use core_ai\aiactions\generate_image;
 use core_ai\aiactions\generate_text;
 use core_ai\aiactions\summarise_text;
 use core_ai\aiactions\explain_text;
 use core_ai\aiactions\responses\response_generate_image;
+use core_ai\aiactions\responses\response_generic;
+
+defined('MOODLE_INTERNAL') || die();
+
+require_once(__DIR__ . '/ai_test_trait.php');
 
 /**
  * Test ai subsystem manager methods.
@@ -28,9 +34,33 @@ use core_ai\aiactions\responses\response_generate_image;
  * @package    core_ai
  * @copyright  2024 Matt Porritt <matt.porritt@moodle.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \core_ai\manager
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\core_ai\manager::class)]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\core_ai\placement::class, 'is_available_in_context')]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\core_ai\placement::class, 'get_actions_available')]
 final class manager_test extends \advanced_testcase {
+    use ai_test_trait;
+
+    /**
+     * Test the default placement context API.
+     */
+    public function test_default_placement_context_api(): void {
+        $placement = new class extends placement {
+            /**
+             * Get the action list.
+             *
+             * @return array
+             */
+            public static function get_action_list(): array {
+                return [];
+            }
+        };
+
+        $context = \context_system::instance();
+        $this->assertFalse($placement::is_available_in_context($context));
+        $this->assertEmpty($placement::get_actions_available($context));
+    }
+
     /**
      * Test get_ai_plugin_classname.
      */
@@ -68,6 +98,93 @@ final class manager_test extends \advanced_testcase {
             summarise_text::class,
             explain_text::class,
         ], $actions);
+    }
+
+    /**
+     * Test setting the enabled state of a custom action.
+     */
+    public function test_set_action_state_for_custom_action(): void {
+        $this->resetAfterTest();
+        set_config('enabledactions', json_encode([custom_action::class => 0]), 'aiplacement_editor');
+        $manager = \core\di::get(manager::class);
+
+        $this->assertTrue($manager->set_action_state('aiplacement_editor', custom_action::class, 1));
+        $this->assertTrue($manager->is_action_enabled('aiplacement_editor', custom_action::class));
+    }
+
+    /**
+     * Test setting the enabled state with an invalid class.
+     */
+    public function test_set_action_state_rejects_non_action_class(): void {
+        $manager = \core\di::get(manager::class);
+
+        $this->expectException(\coding_exception::class);
+        $manager->set_action_state('aiplacement_editor', \stdClass::class, 1);
+    }
+
+    /**
+     * Test get placements available in a context.
+     */
+    public function test_get_placements_available_in_context(): void {
+        $this->resetAfterTest();
+
+        set_config('enabled', 1, 'aiplacement_courseassist');
+        set_config('enabled', 1, 'aiplacement_editor');
+        \core_plugin_manager::reset_caches();
+        $course = self::getDataGenerator()->create_course();
+        $placements = manager::get_placements_available_in_context(\context_course::instance($course->id));
+        $this->assertArrayHasKey('aiplacement_courseassist', $placements);
+        $this->assertArrayHasKey('aiplacement_editor', $placements);
+        $placements = manager::get_placements_available_in_context(\context_system::instance());
+        $this->assertArrayNotHasKey('aiplacement_courseassist', $placements);
+        $this->assertArrayHasKey('aiplacement_editor', $placements);
+
+        unset_config('version', 'aiplacement_courseassist');
+        \core_plugin_manager::reset_caches();
+        $placements = manager::get_placements_available_in_context(\context_course::instance($course->id));
+        $this->assertArrayNotHasKey('aiplacement_courseassist', $placements);
+        $this->assertArrayHasKey('aiplacement_editor', $placements);
+        $this->assertEmpty(manager::get_placement_actions_available(\context_system::instance(), false));
+    }
+
+    /**
+     * Test getting enabled placements without a concrete context.
+     */
+    public function test_get_enabled_placements(): void {
+        $this->resetAfterTest();
+
+        set_config('enabled', 1, 'aiplacement_courseassist');
+        set_config('enabled', 1, 'aiplacement_editor');
+        \core_plugin_manager::reset_caches();
+
+        $placements = manager::get_enabled_placements();
+        $this->assertArrayHasKey('aiplacement_courseassist', $placements);
+        $this->assertArrayHasKey('aiplacement_editor', $placements);
+
+        set_config('enabled', 0, 'aiplacement_courseassist');
+        \core_plugin_manager::reset_caches();
+
+        $placements = manager::get_enabled_placements();
+        $this->assertArrayNotHasKey('aiplacement_courseassist', $placements);
+        $this->assertArrayHasKey('aiplacement_editor', $placements);
+    }
+
+    /**
+     * Test placement actions are excluded when the editor placement is uninstalled.
+     */
+    public function test_get_placement_actions_available_with_editor_uninstalled(): void {
+        $this->resetAfterTest();
+
+        set_config('enabled', 1, 'aiplacement_courseassist');
+        set_config('enabled', 1, 'aiplacement_editor');
+        unset_config('version', 'aiplacement_editor');
+        \core_plugin_manager::reset_caches();
+
+        $course = self::getDataGenerator()->create_course();
+        $placements = manager::get_placements_available_in_context(\context_course::instance($course->id));
+        $this->assertArrayHasKey('aiplacement_courseassist', $placements);
+        $this->assertArrayNotHasKey('aiplacement_editor', $placements);
+        $this->assertEmpty(manager::get_placement_actions_available(\context_system::instance(), false));
     }
 
     /**
@@ -128,7 +245,7 @@ final class manager_test extends \advanced_testcase {
         $record->provider = 'dummy';
         $record->enabled = 1;
         $record->config = json_encode($config);
-        $record->actionconfig = json_encode(['generate_text' => 1]);
+        $record->actionconfig = json_encode([generate_text::class => 1]);
         $record->id = $DB->insert_record('ai_providers', $record);
 
         $manager = \core\di::get(\core_ai\manager::class);
@@ -151,14 +268,14 @@ final class manager_test extends \advanced_testcase {
         $record1->provider = 'dummy';
         $record1->enabled = 1;
         $record1->config = json_encode($config);
-        $record1->actionconfig = json_encode(['generate_text' => 1]);
+        $record1->actionconfig = json_encode([generate_text::class => 1]);
 
         $record2 = new \stdClass();
         $record2->name = 'dummy2';
         $record2->provider = 'dummy';
         $record2->enabled = 1;
         $record2->config = json_encode($config);
-        $record2->actionconfig = json_encode(['generate_text' => 1]);
+        $record2->actionconfig = json_encode([generate_text::class => 1]);
 
         $DB->insert_records('ai_providers', [
                 $record1,
@@ -241,18 +358,143 @@ final class manager_test extends \advanced_testcase {
         // Create the provider instance.
         $manager = \core\di::get(\core_ai\manager::class);
         $config = ['data' => 'goeshere'];
-        $provider = $manager->create_provider_instance(
-                classname: '\aiprovider_openai\provider',
-                name: 'dummy',
-                config: $config,
+        $provider1 = $manager->create_provider_instance(
+            classname: '\aiprovider_openai\provider',
+            name: 'dummy 1',
+            enabled: true,
+            config: $config,
+        );
+        $provider2 = $manager->create_provider_instance(
+            classname: '\aiprovider_openai\provider',
+            name: 'dummy 2',
+            enabled: true,
+            config: $config,
+        );
+        $provider3 = $manager->create_provider_instance(
+            classname: '\aiprovider_openai\provider',
+            name: 'dummy 3',
+            enabled: true,
+            config: $config,
         );
 
         // Delete the provider instance.
-        $manager->delete_provider_instance($provider);
+        $manager->delete_provider_instance($provider2);
 
         // Check the record was deleted from the DB.
-        $record = $DB->record_exists('ai_providers', ['id' => $provider->id]);
+        $record = $DB->record_exists('ai_providers', ['id' => $provider2->id]);
         $this->assertFalse($record);
+
+        // Ensure the deleted provider's ID is removed from provider_order.
+        $this->assertSame(
+            "{$provider1->id},{$provider3->id}",
+            get_config('core_ai', 'provider_order')
+        );
+
+        // Verify reordering works seamlessly after deletion.
+        $this->assertTrue($manager->change_provider_order($provider1->id, \core\plugininfo\aiprovider::MOVE_DOWN));
+        $this->assertSame(
+            "{$provider3->id},{$provider1->id}",
+            get_config('core_ai', 'provider_order')
+        );
+    }
+
+    /**
+     * Test updating provider order filters out non-existent provider IDs (e.g. uninstalled plugins).
+     */
+    public function test_update_provider_order_filters_nonexistent_providers(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $manager = \core\di::get(\core_ai\manager::class);
+        $config = ['data' => 'goeshere'];
+        $provider1 = $manager->create_provider_instance(
+            classname: '\aiprovider_openai\provider',
+            name: 'Provider 1',
+            enabled: true,
+            config: $config,
+        );
+        $provider2 = $manager->create_provider_instance(
+            classname: '\aiprovider_openai\provider',
+            name: 'Provider 2',
+            enabled: true,
+            config: $config,
+        );
+        $provider3 = $manager->create_provider_instance(
+            classname: '\aiprovider_openai\provider',
+            name: 'Provider 3',
+            enabled: true,
+            config: $config,
+        );
+        $provider4 = $manager->create_provider_instance(
+            classname: '\aiprovider_openai\provider',
+            name: 'Provider 4',
+            enabled: true,
+            config: $config,
+        );
+
+        $this->assertSame(
+            "{$provider1->id},{$provider2->id},{$provider3->id},{$provider4->id}",
+            get_config('core_ai', 'provider_order')
+        );
+
+        // Simulate uninstalling provider 3 directly from database without delete_provider_instance().
+        $DB->delete_records('ai_providers', ['id' => $provider3->id]);
+
+        // Move provider 2 down. It should filter out non-existent provider 3 and swap with provider 4.
+        $this->assertTrue($manager->change_provider_order($provider2->id, \core\plugininfo\aiprovider::MOVE_DOWN));
+        $this->assertSame(
+            "{$provider1->id},{$provider4->id},{$provider2->id}",
+            get_config('core_ai', 'provider_order')
+        );
+
+        // Move provider 2 back up. It should swap with provider 4.
+        $this->assertTrue($manager->change_provider_order($provider2->id, \core\plugininfo\aiprovider::MOVE_UP));
+        $this->assertSame(
+            "{$provider1->id},{$provider2->id},{$provider4->id}",
+            get_config('core_ai', 'provider_order')
+        );
+    }
+
+    /**
+     * Test regression for ENABLE and DISABLE actions in update_provider_order for index 0 ($key === 0).
+     */
+    public function test_update_provider_order_enable_disable_first_item(): void {
+        $this->resetAfterTest();
+
+        $manager = \core\di::get(\core_ai\manager::class);
+        $config = ['data' => 'goeshere'];
+        $provider1 = $manager->create_provider_instance(
+            classname: '\aiprovider_openai\provider',
+            name: 'Provider 1',
+            enabled: true,
+            config: $config,
+        );
+        $provider2 = $manager->create_provider_instance(
+            classname: '\aiprovider_openai\provider',
+            name: 'Provider 2',
+            enabled: true,
+            config: $config,
+        );
+
+        // Provider 1 is at index 0.
+        $this->assertSame("{$provider1->id},{$provider2->id}", get_config('core_ai', 'provider_order'));
+
+        // 1. Regression test for DISABLE when provider is at index 0 ($key !== false).
+        $manager->update_provider_order($provider1->id, \core\plugininfo\aiprovider::DISABLE);
+        $this->assertSame("{$provider2->id}", get_config('core_ai', 'provider_order'));
+
+        // Calling DISABLE again when already disabled ($key === false) should not alter the order.
+        $manager->update_provider_order($provider1->id, \core\plugininfo\aiprovider::DISABLE);
+        $this->assertSame("{$provider2->id}", get_config('core_ai', 'provider_order'));
+
+        // 2. Regression test for ENABLE when provider is already enabled at index 0 ($key === 0).
+        // provider2 is now at index 0. Calling ENABLE on it must NOT duplicate it.
+        $manager->update_provider_order($provider2->id, \core\plugininfo\aiprovider::ENABLE);
+        $this->assertSame("{$provider2->id}", get_config('core_ai', 'provider_order'));
+
+        // Enabling provider1 (which is not in order, $key === false) appends it.
+        $manager->update_provider_order($provider1->id, \core\plugininfo\aiprovider::ENABLE);
+        $this->assertSame("{$provider2->id},{$provider1->id}", get_config('core_ai', 'provider_order'));
     }
 
     /**
@@ -300,10 +542,11 @@ final class manager_test extends \advanced_testcase {
 
         // Disable the generate text action for the Open AI provider.
         $setresult = $manager->set_action_state(
-                plugin: $provider1->provider,
-                actionbasename: generate_text::class::get_basename(),
-                enabled: 0,
-                instanceid: $provider1->id);
+            plugin: $provider1->provider,
+            actionclass: generate_text::class,
+            enabled: 0,
+            instanceid: $provider1->id
+        );
         // Assert that the action was disabled.
         $this->assertFalse($setresult);
 
@@ -317,7 +560,7 @@ final class manager_test extends \advanced_testcase {
         // Re-enable the generate text action for the Openai provider.
         $manager->set_action_state(
             plugin: $provider1->provider,
-            actionbasename: generate_text::class::get_basename(),
+            actionclass: generate_text::class,
             enabled: 1,
             instanceid: $provider1->id,
         );
@@ -372,6 +615,20 @@ final class manager_test extends \advanced_testcase {
         // Success should be false as there are no enabled providers.
         $result = $managermock->process_action($action);
         $this->assertFalse($result->get_success());
+    }
+
+    /**
+     * Test process_action returns a generic failure response for a custom action with no provider.
+     */
+    public function test_process_action_custom_action_without_provider(): void {
+        $this->resetAfterTest();
+        $action = new custom_action(contextid: \context_system::instance()->id);
+
+        $result = \core\di::get(manager::class)->process_action($action);
+
+        $this->assertInstanceOf(response_generic::class, $result);
+        $this->assertFalse($result->get_success());
+        $this->assertSame(custom_action::class, $result->get_actionname());
     }
 
     /**
@@ -578,7 +835,7 @@ final class manager_test extends \advanced_testcase {
 
         // Check the record was written to the DB with expected values.
         $record = $DB->get_record('ai_action_register', ['id' => $storeresult], '*', MUST_EXIST);
-        $this->assertEquals($action->get_basename(), $record->actionname);
+        $this->assertEquals($action::class, $record->actionname);
         $this->assertEquals($userid, $record->userid);
         $this->assertEquals($contextid, $record->contextid);
         $this->assertEquals($provider->get_name(), $record->provider);
@@ -587,6 +844,190 @@ final class manager_test extends \advanced_testcase {
         $this->assertEquals($action->get_configuration('timecreated'), $record->timecreated);
         $this->assertEquals($actionresponse->get_timecreated(), $record->timecompleted);
         $this->assertEquals($actionresponse->get_model_used(), $record->model);
+        // The generate image response does not report token counts, so they should not be set.
+        $this->assertNull($record->prompttokens);
+        $this->assertNull($record->completiontokens);
+    }
+
+    /**
+     * Test store_action_result stores the token counts on the register record.
+     */
+    public function test_store_action_result_token_counts(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        $contextid = 1;
+        $userid = 1;
+        $prompttext = 'This is a test prompt';
+
+        $action = new generate_text(
+            contextid: $contextid,
+            userid: $userid,
+            prompttext: $prompttext,
+        );
+
+        $body = [
+            'id' => 'chatcmpl-123',
+            'fingerprint' => 'fp_44709d6fcb',
+            'generatedcontent' => 'This is the generated content',
+            'finishreason' => 'stop',
+            'prompttokens' => 9,
+            'completiontokens' => 12,
+            'model' => 'gpt-4o',
+        ];
+        $actionresponse = new aiactions\responses\response_generate_text(
+            success: true,
+        );
+        $actionresponse->set_response_data($body);
+
+        $manager = \core\di::get(manager::class);
+        $config = ['data' => 'goeshere'];
+        $provider = $manager->create_provider_instance(
+            classname: '\aiprovider_openai\provider',
+            name: 'dummy',
+            config: $config,
+        );
+
+        // We're working with a private method here, so we need to use reflection.
+        $method = new \ReflectionMethod($manager, 'store_action_result');
+        $storeresult = $method->invoke($manager, $provider, $action, $actionresponse);
+
+        // Check the token counts were stored on the register record rather than the child table.
+        $record = $DB->get_record('ai_action_register', ['id' => $storeresult], '*', MUST_EXIST);
+        $this->assertEquals($body['prompttokens'], $record->prompttokens);
+        $this->assertEquals($body['completiontokens'], $record->completiontokens);
+        // Context id 1 is the system context, which does not resolve to a course.
+        $this->assertEquals(-1, $record->courseid);
+    }
+
+    /**
+     * Test store_action_result() derives and stores the courseid from a context that does resolve to a course.
+     */
+    public function test_store_action_result_with_course_context(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        $course = $this->getDataGenerator()->create_course();
+        $coursecontext = \context_course::instance($course->id);
+        $userid = 1;
+
+        $action = new generate_image(
+            contextid: $coursecontext->id,
+            userid: $userid,
+            prompttext: 'This is a test prompt',
+            quality: 'hd',
+            aspectratio: 'square',
+            numimages: 1,
+            style: 'vivid',
+        );
+
+        $actionresponse = new response_generate_image(success: true);
+        $actionresponse->set_response_data([
+            'revisedprompt' => 'This is a revised prompt',
+            'imageurl' => 'https://example.com/image.png',
+            'model' => 'dall-e-3',
+        ]);
+
+        $manager = \core\di::get(manager::class);
+        $provider = $manager->create_provider_instance(
+            classname: '\aiprovider_openai\provider',
+            name: 'dummy',
+            config: ['data' => 'goeshere'],
+        );
+
+        $method = new \ReflectionMethod($manager, 'store_action_result');
+        $storeresult = $method->invoke($manager, $provider, $action, $actionresponse);
+
+        $record = $DB->get_record('ai_action_register', ['id' => $storeresult], '*', MUST_EXIST);
+        $this->assertEquals($course->id, $record->courseid);
+    }
+
+    /**
+     * Test resolve_courseid() resolves a course context to the course id.
+     */
+    public function test_resolve_courseid_with_course_context(): void {
+        $this->resetAfterTest();
+
+        $course = $this->getDataGenerator()->create_course();
+        $coursecontext = \context_course::instance($course->id);
+
+        $this->assertEquals($course->id, manager::resolve_courseid($coursecontext->id));
+    }
+
+    /**
+     * Test resolve_courseid() resolves a context within a course (e.g. a module context) to that course's id.
+     */
+    public function test_resolve_courseid_with_module_context(): void {
+        $this->resetAfterTest();
+
+        $course = $this->getDataGenerator()->create_course();
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $modcontext = \context_module::instance($page->cmid);
+
+        $this->assertEquals($course->id, manager::resolve_courseid($modcontext->id));
+    }
+
+    /**
+     * Test resolve_courseid() returns -1 for a context that does not resolve to a course.
+     */
+    public function test_resolve_courseid_with_system_context(): void {
+        $this->resetAfterTest();
+
+        $this->assertEquals(-1, manager::resolve_courseid(\context_system::instance()->id));
+    }
+
+    /**
+     * Test resolve_courseid() returns -1 for an invalid contextid rather than throwing.
+     */
+    public function test_resolve_courseid_with_invalid_context(): void {
+        $this->resetAfterTest();
+
+        $this->assertEquals(-1, manager::resolve_courseid(-1));
+    }
+
+    /**
+     * Test get_action_detail() merges the ai_action_register row with its per-action-type row.
+     */
+    public function test_get_action_detail_with_text_action(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        $childid = $DB->insert_record('ai_action_generate_text', (object) [
+            'prompt' => 'This is a test prompt',
+            'generatedcontent' => 'This is the generated content',
+        ]);
+
+        $registerid = $DB->insert_record('ai_action_register', (object) [
+            'actionname' => generate_text::class,
+            'actionid' => $childid,
+            'success' => 1,
+            'userid' => 1,
+            'contextid' => \context_system::instance()->id,
+            'provider' => 'aiprovider_openai',
+            'timecreated' => time(),
+            'timecompleted' => time(),
+            'model' => 'gpt-test',
+            'courseid' => -1,
+            'prompttokens' => 12,
+            'completiontokens' => 34,
+        ]);
+
+        $detail = manager::get_action_detail($registerid);
+
+        $this->assertEquals(generate_text::class, $detail->actionname);
+        $this->assertEquals('This is a test prompt', $detail->typedata->prompt);
+        $this->assertEquals('This is the generated content', $detail->typedata->generatedcontent);
+        $this->assertEquals(12, $detail->prompttokens);
+        $this->assertEquals(34, $detail->completiontokens);
+    }
+
+    /**
+     * Test get_action_detail() returns null for a non-existent ai_action_register id.
+     */
+    public function test_get_action_detail_with_invalid_id(): void {
+        $this->resetAfterTest();
+
+        $this->assertNull(manager::get_action_detail(-1));
     }
 
     /**
@@ -654,7 +1095,7 @@ final class manager_test extends \advanced_testcase {
         // Disable the action.
         $manager->set_action_state(
             plugin: $provider->provider,
-            actionbasename: $action::get_basename(),
+            actionclass: $action,
             enabled: 0,
             instanceid: $provider->id
         );
@@ -666,6 +1107,18 @@ final class manager_test extends \advanced_testcase {
             instanceid: $provider->id
         );
         $this->assertFalse($result);
+    }
+
+    /**
+     * Test malformed placement action configuration defaults to enabled.
+     */
+    public function test_is_action_enabled_with_malformed_placement_config(): void {
+        $this->resetAfterTest();
+        set_config('enabledactions', '{', 'aiplacement_editor');
+
+        $manager = \core\di::get(manager::class);
+
+        $this->assertTrue($manager->is_action_enabled('aiplacement_editor', generate_image::class));
     }
 
     /**
@@ -686,10 +1139,11 @@ final class manager_test extends \advanced_testcase {
 
         // Disable the action.
         $setresult = $manager->set_action_state(
-                plugin: $provider->provider,
-                actionbasename: $action::get_basename(),
-                enabled: 0,
-                instanceid: $provider->id);
+            plugin: $provider->provider,
+            actionclass: $action,
+            enabled: 0,
+            instanceid: $provider->id
+        );
 
         // Should now be disabled.
         $this->assertFalse($setresult);
@@ -703,10 +1157,11 @@ final class manager_test extends \advanced_testcase {
         // Enable the action.
         $manager = \core\di::get(manager::class);
         $result = $manager->set_action_state(
-                plugin: $provider->provider,
-                actionbasename: generate_text::class::get_basename(),
-                enabled: 1,
-                instanceid: $provider->id);
+            plugin: $provider->provider,
+            actionclass: generate_text::class,
+            enabled: 1,
+            instanceid: $provider->id
+        );
         $this->assertTrue($result);
     }
 
@@ -737,14 +1192,31 @@ final class manager_test extends \advanced_testcase {
 
         // Disable the action.
         $manager->set_action_state(
-                plugin: $provider->provider,
-                actionbasename: $action::get_basename(),
-                enabled: 0,
-                instanceid: $provider->id);
+            plugin: $provider->provider,
+            actionclass: $action,
+            enabled: 0,
+            instanceid: $provider->id
+        );
 
         // Should now be unavailable.
         $result = $manager->is_action_available($action);
         $this->assertFalse($result);
+    }
+
+    /**
+     * Test is_action_available does not initialise the theme and output.
+     *
+     * It runs on back-end requests too, for example when an activity is created.
+     */
+    public function test_is_action_available_does_not_initialise_output(): void {
+        global $PAGE;
+        $this->resetAfterTest();
+
+        $this->create_ai_provider(['generate_text'], \aiprovider_openai\provider::class);
+        $manager = \core\di::get(manager::class);
+
+        $this->assertTrue($manager->is_action_available(generate_text::class));
+        $this->assertNull($PAGE->get_where_theme_was_initialised());
     }
 
     /**
@@ -770,6 +1242,27 @@ final class manager_test extends \advanced_testcase {
 
         $aitoolsenabled = $manager::is_ai_tools_enabled_in_course($context);
         $this->assertFalse($aitoolsenabled);
+
+        set_config('enableaitools', 0, 'moodlecourse');
+        $course = $generator->create_course();
+        $context = \context_course::instance($course->id);
+        $aitoolsenabled = $manager::is_ai_tools_enabled_in_course($context);
+        $this->assertFalse($aitoolsenabled);
+
+        // A site default of Yes applies to a course that has no explicit value.
+        set_config('enableaitools', 1, 'moodlecourse');
+        $course = $generator->create_course();
+        $context = \context_course::instance($course->id);
+        $aitoolsenabled = $manager::is_ai_tools_enabled_in_course($context);
+        $this->assertTrue($aitoolsenabled);
+
+        // An explicit course value overrides the site default.
+        set_config('enableaitools', 0, 'moodlecourse');
+        $course = $generator->create_course();
+        $DB->set_field('course', 'enableaitools', 1, ['id' => $course->id]);
+        $context = \context_course::instance($course->id);
+        $aitoolsenabled = $manager::is_ai_tools_enabled_in_course($context);
+        $this->assertTrue($aitoolsenabled);
     }
 
     /**
@@ -777,9 +1270,9 @@ final class manager_test extends \advanced_testcase {
      *
      * @param string $enabledactions
      * @param array $expectedactions
-     * @dataProvider ai_actions_provider
      * @return void
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('ai_actions_provider')]
     public function test_get_enabled_actions_in_course_module(
         string $enabledactions,
         array $expectedactions,
@@ -812,6 +1305,37 @@ final class manager_test extends \advanced_testcase {
     }
 
     /**
+     * Test action form field names are stable and namespace-specific.
+     */
+    public function test_get_action_form_field_name(): void {
+        $coreaction = generate_text::class;
+        $customaction = 'local_example\\aiactions\\generate_text';
+
+        $corefield = manager::get_action_form_field_name($coreaction);
+
+        $this->assertSame($corefield, manager::get_action_form_field_name($coreaction));
+        $this->assertSame($corefield, manager::get_action_form_field_name("\\{$coreaction}"));
+        $this->assertNotSame($corefield, manager::get_action_form_field_name($customaction));
+        $this->assertSame('action-core_ai--aiactions--generate_text', $corefield);
+    }
+
+    /**
+     * Test stored action choices can be read independently of module-wide enablement.
+     */
+    public function test_get_enabled_actions_from_json(): void {
+        $settings = json_encode([
+            generate_text::class => 1,
+            explain_text::class => 1,
+            generate_image::class => 0,
+        ]);
+
+        $this->assertSame(
+            [generate_text::class, explain_text::class],
+            manager::get_enabled_actions_from_json($settings),
+        );
+    }
+
+    /**
      * Test is_action_enabled_in_context method.
      *
      * @return void
@@ -828,7 +1352,7 @@ final class manager_test extends \advanced_testcase {
         // Create forum module and enabled only the generate text action.
         $module = $generator->create_module('forum', [
             'course' => $course->id,
-            'enabledaiactions' => json_encode(['generate_text' => 1]),
+            'enabledaiactions' => json_encode([generate_text::class => 1]),
         ]);
 
         // Set the page context to the module context.
@@ -855,21 +1379,26 @@ final class manager_test extends \advanced_testcase {
     public static function ai_actions_provider(): array {
         return [
             'actioncombo1' => [
-                json_encode(['generate_text' => 1, 'generate_image' => 1]),
+                json_encode([generate_text::class => 1, generate_image::class => 1]),
                 [
                     generate_text::class,
                     generate_image::class,
                 ],
             ],
             'actioncombo2' => [
-                json_encode(['summarise_text' => 1, 'explain_text' => 1]),
+                json_encode([summarise_text::class => 1, explain_text::class => 1]),
                 [
                     summarise_text::class,
                     explain_text::class,
                 ],
             ],
             'actioncombo3' => [
-                json_encode(['summarise_text' => 1, 'explain_text' => 0, 'generate_text' => 1, 'generate_image' => 1]),
+                json_encode([
+                    summarise_text::class => 1,
+                    explain_text::class => 0,
+                    generate_text::class => 1,
+                    generate_image::class => 1,
+                ]),
                 [
                     summarise_text::class,
                     generate_text::class,
@@ -877,7 +1406,12 @@ final class manager_test extends \advanced_testcase {
                 ],
             ],
             'actioncombo4' => [
-                json_encode(['summarise_text' => 0, 'explain_text' => 1, 'generate_text' => 0, 'generate_image' => 0]),
+                json_encode([
+                    summarise_text::class => 0,
+                    explain_text::class => 1,
+                    generate_text::class => 0,
+                    generate_image::class => 0,
+                ]),
                 [
                     explain_text::class,
                 ],

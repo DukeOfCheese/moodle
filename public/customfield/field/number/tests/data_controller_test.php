@@ -26,10 +26,10 @@ use core_customfield_test_instance_form;
  * Tests for the data controller
  *
  * @package    customfield_number
- * @covers     \customfield_number\data_controller
  * @copyright  2024 Paul Holden <paulh@moodle.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\customfield_number\data_controller::class)]
 final class data_controller_test extends advanced_testcase {
 
     /**
@@ -109,7 +109,10 @@ final class data_controller_test extends advanced_testcase {
         $category = $generator->create_category();
         $field = $generator->create_field(['categoryid' => $category->get('id'), 'type' => 'number']);
 
-        $formdata = array_merge((array) $course, ['customfield_' . $field->get('shortname') => 42]);
+        $formdata = array_merge((array) $course, [
+            'customfield_' . $field->get('shortname') => 42,
+            'customfield_' . $field->get('shortname') . '_maximum' => SQL_INT_MAX + 1,
+        ]);
         core_customfield_test_instance_form::mock_submit($formdata);
 
         $form = new core_customfield_test_instance_form('POST', ['handler' => $category->get_handler(), 'instance' => $course]);
@@ -168,9 +171,8 @@ final class data_controller_test extends advanced_testcase {
      * @param float|string $datavalue
      * @param string|null $expectedvalue
      * @param array $configdata
-     *
-     * @dataProvider export_value_provider
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('export_value_provider')]
     public function test_export_value(
         float|string $datavalue,
         string|null $expectedvalue,

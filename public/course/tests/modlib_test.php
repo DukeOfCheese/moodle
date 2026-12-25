@@ -16,7 +16,13 @@
 
 namespace core_course;
 
+use core_ai\ai_test_trait;
+use core_ai\aiactions\generate_text;
+use core_ai\manager;
 use core_courseformat\formatactions;
+
+defined('MOODLE_INTERNAL') || die();
+require_once(__DIR__ . '/../../ai/tests/ai_test_trait.php');
 
 /**
  * Module lib related unit tests
@@ -26,7 +32,14 @@ use core_courseformat\formatactions;
  * @copyright  2016 Juan Leyva
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('set_moduleinfo_defaults')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('update_moduleinfo')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('prepare_new_moduleinfo_data')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\add_moduleinfo::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\can_add_moduleinfo::class)]
 final class modlib_test extends \advanced_testcase {
+    use ai_test_trait;
+
     /**
      * Setup to ensure that fixtures are loaded.
      */
@@ -36,6 +49,112 @@ final class modlib_test extends \advanced_testcase {
         require_once($CFG->dirroot . '/course/modlib.php');
         require_once($CFG->libdir . '/tests/fixtures/sectiondelegatetest.php');
         parent::setUpBeforeClass();
+    }
+
+    /**
+     * Test module defaults when an AI placement is uninstalled.
+     *
+     * A provider and action are configured and enabled for the placement so the assertion
+     * demonstrates that the uninstalled placement itself is excluded from discovery, rather
+     * than the action list being empty for an unrelated reason such as a missing provider.
+     *
+     * @param string $placement The placement plugin component.
+     * @param string $actionname The AI action to configure and expect for the placement.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('provider_uninstalled_ai_placements')]
+    public function test_set_moduleinfo_defaults_with_uninstalled_ai_placement(
+        string $placement,
+        string $actionname,
+    ): void {
+        global $PAGE;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = self::getDataGenerator()->create_course();
+        $PAGE->set_context(\context_course::instance($course->id));
+
+        $this->create_ai_provider([$actionname], \aiprovider_openai\provider::class);
+        set_config('enabled', 1, $placement);
+        set_config('enabledactions', json_encode(["core_ai\\aiactions\\{$actionname}" => 1]), $placement);
+
+        $moduleinfo = (object) [
+            'course' => $course->id,
+            'modulename' => 'forum',
+        ];
+
+        // Confirm the action is discovered while the placement is installed and enabled.
+        $installed = set_moduleinfo_defaults(clone $moduleinfo);
+        $this->assertObjectHasProperty('enabledaiactions', $installed);
+        $this->assertArrayHasKey(
+            "core_ai\\aiactions\\{$actionname}",
+            json_decode($installed->enabledaiactions, true)
+        );
+
+        // Simulate the placement plugin being uninstalled.
+        unset_config('version', $placement);
+        \core_plugin_manager::reset_caches();
+
+        $uninstalled = set_moduleinfo_defaults(clone $moduleinfo);
+        $this->assertObjectNotHasProperty('enabledaiactions', $uninstalled);
+    }
+
+    /**
+     * Data provider for {@see test_set_moduleinfo_defaults_with_uninstalled_ai_placement()}.
+     *
+     * @return array
+     */
+    public static function provider_uninstalled_ai_placements(): array {
+        return [
+            'course assistance placement' => ['aiplacement_courseassist', 'explain_text'],
+            'editor placement' => ['aiplacement_editor', 'generate_text'],
+        ];
+    }
+
+    /**
+     * Test module defaults read the namespace-specific AI action form field.
+     */
+    public function test_set_moduleinfo_defaults_with_action_form_field(): void {
+        global $PAGE;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $course = self::getDataGenerator()->create_course();
+        $PAGE->set_context(\context_course::instance($course->id));
+
+        $this->create_ai_provider(['generate_text'], \aiprovider_openai\provider::class);
+        set_config('enabled', 1, 'aiplacement_editor');
+
+        $fieldname = manager::get_action_form_field_name(generate_text::class);
+        $moduleinfo = (object) [
+            'course' => $course->id,
+            'modulename' => 'forum',
+            $fieldname => 1,
+        ];
+
+        $result = set_moduleinfo_defaults($moduleinfo);
+        $enabledactions = json_decode($result->enabledaiactions, true);
+
+        $this->assertSame(1, $enabledactions[generate_text::class]);
+    }
+
+    /**
+     * Test course code has no direct dependency on AI placement plugins.
+     */
+    #[\PHPUnit\Framework\Attributes\CoversNothing]
+    public function test_course_code_has_no_ai_placement_dependencies(): void {
+        global $CFG;
+
+        $files = [
+            '/course/edit_form.php',
+            '/course/modlib.php',
+            '/course/moodleform_mod.php',
+        ];
+
+        foreach ($files as $file) {
+            $this->assertStringNotContainsString('aiplacement_', file_get_contents($CFG->dirroot . $file));
+        }
     }
 
     /**
@@ -88,7 +207,6 @@ final class modlib_test extends \advanced_testcase {
 
     /**
      * Test prepare_new_moduleinfo_data with suffix (which is currently only used by the completion rules).
-     * @covers ::prepare_new_moduleinfo_data
      */
     public function test_prepare_new_moduleinfo_data_with_suffix(): void {
         global $DB;
@@ -212,9 +330,76 @@ final class modlib_test extends \advanced_testcase {
     }
 
     /**
+     * update_moduleinfo() takes the coursemodule from the passed $cm, not from the form data.
+     */
+    public function test_update_moduleinfo_pins_coursemodule_from_cm(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+        $this->setAdminUser();
+
+        $coursea = self::getDataGenerator()->create_course();
+        $courseb = self::getDataGenerator()->create_course();
+        $label = self::getDataGenerator()->create_module(
+            'label',
+            ['course' => $coursea->id, 'intro' => 'Original content', 'introformat' => FORMAT_HTML],
+        );
+        $otherlabel = self::getDataGenerator()->create_module(
+            'label',
+            ['course' => $courseb->id, 'intro' => 'Other content', 'introformat' => FORMAT_HTML],
+        );
+        $labelcm = get_coursemodule_from_id('', $label->cmid, 0, false, MUST_EXIST);
+        $othercm = get_coursemodule_from_id('', $otherlabel->cmid, 0, false, MUST_EXIST);
+
+        [$cm, $context, $module, $data, $cw] = get_moduleinfo_data($labelcm, $coursea);
+        $data->introeditor['text'] = 'Updated content';
+        $data->coursemodule = $othercm->id;
+
+        [$resultcm, $moduleinfo] = update_moduleinfo($labelcm, $data, $coursea);
+
+        $this->assertEquals($labelcm->id, $moduleinfo->coursemodule);
+        $this->assertEquals($labelcm->instance, $moduleinfo->instance);
+        $this->assertEquals('label', $moduleinfo->modulename);
+        $this->assertStringContainsString(
+            'Updated content',
+            $DB->get_field('label', 'intro', ['id' => $labelcm->instance], MUST_EXIST),
+        );
+        $this->assertEquals(
+            'Other content',
+            $DB->get_field('label', 'intro', ['id' => $othercm->instance], MUST_EXIST),
+        );
+    }
+
+    /**
+     * update_moduleinfo() takes the modulename from the passed $cm, not from the form data.
+     */
+    public function test_update_moduleinfo_pins_modulename_from_cm(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+        $this->setAdminUser();
+
+        $course = self::getDataGenerator()->create_course();
+        $label = self::getDataGenerator()->create_module(
+            'label',
+            ['course' => $course->id, 'intro' => 'Original content', 'introformat' => FORMAT_HTML],
+        );
+        $labelcm = get_coursemodule_from_id('', $label->cmid, 0, false, MUST_EXIST);
+
+        [$cm, $context, $module, $data, $cw] = get_moduleinfo_data($labelcm, $course);
+        $data->introeditor['text'] = 'Updated content';
+        $data->modulename = 'url';
+
+        [$resultcm, $moduleinfo] = update_moduleinfo($labelcm, $data, $course);
+
+        $this->assertEquals('label', $moduleinfo->modulename);
+        $this->assertStringContainsString(
+            'Updated content',
+            $DB->get_field('label', 'intro', ['id' => $labelcm->instance], MUST_EXIST),
+        );
+        $this->assertEquals(0, $DB->count_records('url'));
+    }
+
+    /**
      * Test add_moduleinfo (only beforemod parameter for now).
-     *
-     * @covers \add_moduleinfo
      */
     public function test_add_moduleinfo(): void {
         global $DB;
@@ -284,8 +469,6 @@ final class modlib_test extends \advanced_testcase {
 
     /**
      * Test for can_add_moduleinfo on a non-existing module.
-     *
-     * @covers \can_add_moduleinfo
      */
     public function test_can_add_moduleinfo_invalid_module(): void {
         global $DB;
@@ -308,8 +491,6 @@ final class modlib_test extends \advanced_testcase {
 
     /**
      * Test for can_add_moduleinfo when the user does not have addinstance capability.
-     *
-     * @covers \can_add_moduleinfo
      */
     public function test_can_add_moduleinfo_deny_add_instance(): void {
         global $DB;
@@ -338,18 +519,17 @@ final class modlib_test extends \advanced_testcase {
         $this->setUser($user);
 
         $this->expectException(\moodle_exception::class);
-
+        $this->expectExceptionMessage('This module (label) has been disabled for this particular course');
         can_add_moduleinfo($course, 'label', $section->section);
     }
 
     /**
      * Test for can_add_moduleinfo.
      *
-     * @dataProvider provider_can_add_moduleinfo
-     * @covers \can_add_moduleinfo
      * @param string $rolename
      * @param bool $hascapability
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('provider_can_add_moduleinfo')]
     public function test_can_add_moduleinfo_capability(string $rolename, bool $hascapability): void {
         global $DB;
         $this->resetAfterTest(true);
@@ -385,11 +565,10 @@ final class modlib_test extends \advanced_testcase {
     /**
      * Test for can_add_moduleinfo returns true on a delegate section.
      *
-     * @dataProvider provider_can_add_moduleinfo
-     * @covers \can_add_moduleinfo
      * @param string $rolename
      * @param bool $hascapability
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('provider_can_add_moduleinfo')]
     public function test_can_add_moduleinfo_delegate_section(string $rolename, bool $hascapability): void {
         global $DB;
         $this->resetAfterTest(true);

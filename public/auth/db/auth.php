@@ -75,7 +75,7 @@ class auth_plugin_db extends auth_plugin_base {
             if (isset($this->config->removeuser) and $this->config->removeuser == AUTH_REMOVEUSER_KEEP) {
                 // No need to connect to external database in this case because users are never removed and we verify password locally.
                 if ($user = $DB->get_record('user', array('username'=>$username, 'mnethostid'=>$CFG->mnet_localhost_id, 'auth'=>$this->authtype))) {
-                    return validate_internal_user_password($user, $password);
+                    return \core\di::get(\core\authentication\password::class)->validate($user, $password);
                 } else {
                     return false;
                 }
@@ -85,7 +85,7 @@ class auth_plugin_db extends auth_plugin_base {
 
             $rs = $authdb->Execute("SELECT *
                                       FROM {$this->config->table}
-                                     WHERE {$this->config->fielduser} = '".$this->ext_addslashes($extusername)."'");
+                                     WHERE {$this->config->fielduser} = ?", [$extusername]);
             if (!$rs) {
                 $authdb->Close();
                 debugging(get_string('auth_dbcantconnect','auth_db'));
@@ -97,7 +97,7 @@ class auth_plugin_db extends auth_plugin_base {
                 $authdb->Close();
                 // User exists externally - check username/password internally.
                 if ($user = $DB->get_record('user', array('username'=>$username, 'mnethostid'=>$CFG->mnet_localhost_id, 'auth'=>$this->authtype))) {
-                    return validate_internal_user_password($user, $password);
+                    return \core\di::get(\core\authentication\password::class)->validate($user, $password);
                 }
             } else {
                 $rs->Close();
@@ -113,7 +113,7 @@ class auth_plugin_db extends auth_plugin_base {
 
             $rs = $authdb->Execute("SELECT {$this->config->fieldpass}
                                       FROM {$this->config->table}
-                                     WHERE {$this->config->fielduser} = '".$this->ext_addslashes($extusername)."'");
+                                     WHERE {$this->config->fielduser} = ?", [$extusername]);
             if (!$rs) {
                 $authdb->Close();
                 debugging(get_string('auth_dbcantconnect','auth_db'));
@@ -226,9 +226,9 @@ class auth_plugin_db extends auth_plugin_base {
             $select = implode(', ', $select);
             $sql = "SELECT $select
                       FROM {$this->config->table}
-                     WHERE {$this->config->fielduser} = '".$this->ext_addslashes($extusername)."'";
+                     WHERE {$this->config->fielduser} = ?";
 
-            if ($rs = $authdb->Execute($sql)) {
+            if ($rs = $authdb->Execute($sql, [$extusername])) {
                 if (!$rs->EOF) {
                     $fields = $rs->FetchRow();
                     // Convert the associative array to an array of its values so we don't have to worry about the case of its keys.
@@ -260,7 +260,7 @@ class auth_plugin_db extends auth_plugin_base {
             // This will also update the stored hash to the latest algorithm
             // if the existing hash is using an out-of-date algorithm (or the
             // legacy md5 algorithm).
-            if (update_internal_user_password($puser, $newpassword)) {
+            if (\core\di::get(\core\authentication\password::class)->update($puser, $newpassword)) {
                 $user->password = $puser->password;
                 return true;
             } else {
@@ -345,7 +345,7 @@ class auth_plugin_db extends auth_plugin_base {
                         $updateuser = new stdClass();
                         $updateuser->id   = $user->id;
                         $updateuser->suspended = 1;
-                        user_update_user($updateuser, false);
+                        \core\user::update_user($updateuser, false);
                         $trace->output(get_string('auth_dbsuspenduser', 'auth_db', array('name'=>$user->username, 'id'=>$user->id)), 1);
                     }
                 }
@@ -439,7 +439,7 @@ class auth_plugin_db extends auth_plugin_base {
                         $updateuser = new stdClass();
                         $updateuser->id = $olduser->id;
                         $updateuser->suspended = 0;
-                        user_update_user($updateuser);
+                        \core\user::update_user($updateuser);
                         $trace->output(get_string('auth_dbreviveduser', 'auth_db', array('name' => $username,
                             'id' => $olduser->id)), 1);
                         continue;
@@ -460,7 +460,7 @@ class auth_plugin_db extends auth_plugin_base {
                     continue;
                 }
                 try {
-                    $id = user_create_user($user, false, false); // It is truly a new user.
+                    $id = \core\user::create_user($user, false, false); // It is truly a new user.
                     $trace->output(get_string('auth_dbinsertuser', 'auth_db', array('name'=>$user->username, 'id'=>$id)), 1);
                 } catch (moodle_exception $e) {
                     $trace->output(get_string('auth_dbinsertusererror', 'auth_db', $user->username), 1);
@@ -499,7 +499,7 @@ class auth_plugin_db extends auth_plugin_base {
 
         $rs = $authdb->Execute("SELECT *
                                   FROM {$this->config->table}
-                                 WHERE {$this->config->fielduser} = '".$this->ext_addslashes($extusername)."' ");
+                                 WHERE {$this->config->fielduser} = ?", [$extusername]);
 
         if (!$rs) {
             throw new \moodle_exception('auth_dbcantconnect', 'auth_db');
@@ -582,7 +582,8 @@ class auth_plugin_db extends auth_plugin_base {
 
         $authdb = $this->db_init();
 
-        $update = array();
+        $update = [];
+        $params = [];
         foreach($curruser as $key=>$value) {
             if ($key == 'username') {
                 continue; // Skip this.
@@ -599,14 +600,16 @@ class auth_plugin_db extends auth_plugin_base {
                 $nuvalue = $nuvalue['text'];
             }
             if ($nuvalue != $value) {
-                $update[] = $this->config->{"field_map_$key"}."='".$this->ext_addslashes(core_text::convert($nuvalue, 'utf-8', $this->config->extencoding))."'";
+                $update[] = $this->config->{"field_map_$key"} . " = ?";
+                $params[] = core_text::convert($nuvalue, 'utf-8', $this->config->extencoding);
             }
         }
         if (!empty($update)) {
+            $params[] = $extusername;
             $sql = "UPDATE {$this->config->table}
                        SET ".implode(',', $update)."
                      WHERE {$this->config->fielduser} = ?";
-            if (!$authdb->Execute($sql, array($this->ext_addslashes($extusername)))) {
+            if (!$authdb->Execute($sql, $params)) {
                 throw new \moodle_exception('auth_dbupdateerror', 'auth_db');
             }
         }
@@ -693,10 +696,18 @@ class auth_plugin_db extends auth_plugin_base {
     /**
      * Add slashes, we can not use placeholders or system functions.
      *
+     * @deprecated since Moodle 5.2.
+     * @todo MDL-88386 Final deprecation in Moodle 6.0.
      * @param string $text
      * @return string
      */
+    #[\core\attribute\deprecated(
+        replacement: 'parameterised queries',
+        since: '5.2',
+        mdl: 'MDL-88138',
+    )]
     function ext_addslashes($text) {
+        \core\deprecation::emit_deprecation_if_present([self::class, __FUNCTION__]);
         if (empty($this->config->sybasequoting)) {
             $text = str_replace('\\', '\\\\', $text);
             $text = str_replace(array('\'', '"', "\0"), array('\\\'', '\\"', '\\0'), $text);

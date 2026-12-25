@@ -111,6 +111,34 @@ if ($ADMIN->fulltree) {
                                                     -1,
                                                     $options));
 
+    // Max total markers.
+    $name = new lang_string('maxmarkercount', 'mod_assign');
+    $description = new lang_string('maxmarkercount_help', 'mod_assign');
+    $setting = new admin_setting_configtext_with_maxlength(
+        'assign/maxmarkercount',
+        $name,
+        $description,
+        ASSIGN_MULTIMARKING_DEFAULT_MAX_MARKERS,
+        PARAM_INT,
+        null,
+        2,
+    );
+    $settings->add($setting);
+
+    // Max optional markers.
+    $name = new lang_string('maxoptionalmarkercount', 'mod_assign');
+    $description = new lang_string('maxoptionalmarkercount_help', 'mod_assign');
+    $setting = new admin_setting_configtext_with_maxlength(
+        'assign/maxoptionalmarkercount',
+        $name,
+        $description,
+        ASSIGN_MULTIMARKING_DEFAULT_MAX_MARKERS - 1,
+        PARAM_INT,
+        null,
+        2,
+    );
+    $settings->add($setting);
+
     $name = new lang_string('defaultsettings', 'mod_assign');
     $description = new lang_string('defaultsettings_help', 'mod_assign');
     $settings->add(new admin_setting_heading('defaultsettings', $name, $description));
@@ -356,6 +384,89 @@ if ($ADMIN->fulltree) {
                                                     $name,
                                                     $description,
                                                     0);
+    $setting->set_advanced_flag_options(admin_setting_flag::ENABLED, false);
+    $setting->set_locked_flag_options(admin_setting_flag::ENABLED, false);
+    $settings->add($setting);
+
+    // Default setting for maximum number of markers.
+    $name = new lang_string('markercount', 'mod_assign');
+    $description = new lang_string('markercount_help', 'mod_assign');
+    $maxmarkers = get_config('assign', 'maxmarkercount');
+    if ($maxmarkers === false) {
+        $maxmarkers = ASSIGN_MULTIMARKING_DEFAULT_MAX_MARKERS;
+    }
+    $maxmarkers = max($maxmarkers, 1);
+    $setting = new admin_setting_configselect(
+        'assign/markercount',
+        $name,
+        $description,
+        ASSIGN_MULTIMARKING_DEFAULT_MARKERS,
+        array_combine(
+            range(1, $maxmarkers),
+            range(1, $maxmarkers)
+        ),
+    );
+    $setting->set_advanced_flag_options(admin_setting_flag::ENABLED, false);
+    $setting->set_locked_flag_options(admin_setting_flag::ENABLED, false);
+    $settings->add($setting);
+
+    // Default setting for number of optional markers.
+    $name = new lang_string('optionalmarkercount', 'mod_assign');
+    $description = new lang_string('optionalmarkercount_help', 'mod_assign');
+    $maxoptionalmarkers = get_config('assign', 'maxoptionalmarkercount');
+    if ($maxoptionalmarkers === false) {
+        $maxoptionalmarkers = $maxmarkers - 1;
+    }
+    $maxoptionalmarkers = max($maxoptionalmarkers, 0);
+    $setting = new admin_setting_configselect(
+        'assign/optionalmarkercount',
+        $name,
+        $description,
+        ASSIGN_MULTIMARKING_DEFAULT_OPTIONAL_MARKERS,
+        array_combine(
+            range(0, $maxoptionalmarkers),
+            range(0, $maxoptionalmarkers)
+        ),
+    );
+    $setting->set_advanced_flag_options(admin_setting_flag::ENABLED, false);
+    $setting->set_locked_flag_options(admin_setting_flag::ENABLED, false);
+    $settings->add($setting);
+
+    // Default setting for multi-marking method (e.g. manual, max, etc...).
+    $name = new lang_string('multimarkmethod', 'mod_assign');
+    $description = new lang_string('multimarkmethod_help', 'mod_assign');
+    $options = [
+        ASSIGN_MULTIMARKING_METHOD_MANUAL => get_string('markgrade' . ASSIGN_MULTIMARKING_METHOD_MANUAL, 'assign'),
+        ASSIGN_MULTIMARKING_METHOD_MAX => get_string('markgrade' . ASSIGN_MULTIMARKING_METHOD_MAX, 'assign'),
+        ASSIGN_MULTIMARKING_METHOD_AVERAGE => get_string('markgrade' . ASSIGN_MULTIMARKING_METHOD_AVERAGE, 'assign'),
+    ];
+    $setting = new admin_setting_configselect(
+        'assign/multimarkmethod',
+        $name,
+        $description,
+        ASSIGN_MULTIMARKING_METHOD_MANUAL,
+        $options,
+    );
+    $setting->set_advanced_flag_options(admin_setting_flag::ENABLED, false);
+    $setting->set_locked_flag_options(admin_setting_flag::ENABLED, false);
+    $settings->add($setting);
+
+    // Default setting for multi-marking rounding (e.g. up, down, none).
+    $name = new lang_string('multimarkrounding', 'mod_assign');
+    $description = new lang_string('multimarkrounding_help', 'mod_assign');
+    $options = [
+        ASSIGN_MULTIMARKING_AVERAGE_ROUND_NONE  => get_string('multimarkrounding:none', 'assign'),
+        ASSIGN_MULTIMARKING_AVERAGE_ROUND_NATURAL  => get_string('multimarkrounding:natural', 'assign'),
+        ASSIGN_MULTIMARKING_AVERAGE_ROUND_DOWN => get_string('multimarkrounding:down', 'assign'),
+        ASSIGN_MULTIMARKING_AVERAGE_ROUND_UP  => get_string('multimarkrounding:up', 'assign'),
+    ];
+    $setting = new admin_setting_configselect(
+        'assign/multimarkrounding',
+        $name,
+        $description,
+        ASSIGN_MULTIMARKING_AVERAGE_ROUND_NONE,
+        $options,
+    );
     $setting->set_advanced_flag_options(admin_setting_flag::ENABLED, false);
     $setting->set_locked_flag_options(admin_setting_flag::ENABLED, false);
     $settings->add($setting);

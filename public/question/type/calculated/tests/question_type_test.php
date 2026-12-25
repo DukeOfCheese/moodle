@@ -34,10 +34,9 @@ require_once($CFG->dirroot . '/question/type/calculated/tests/helper.php');
  * @package    qtype_calculated
  * @copyright  2012 The Open University
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- *
- * @covers \question_type
- * @covers \qtype_calculated
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\question_type::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\qtype_calculated::class)]
 final class question_type_test extends \advanced_testcase {
     protected $tolerance = 0.00000001;
     protected $qtype;
@@ -168,7 +167,7 @@ final class question_type_test extends \advanced_testcase {
                 14 => new question_possible_response(
                         $this->get_possible_response('{a} - {b}', 0.001, 'nominal'), 0.0),
                 17 => new question_possible_response('*', 0.0),
-                null => question_possible_response::no_response()
+                '' => question_possible_response::no_response(),
             ),
         ), $this->qtype->get_possible_responses($q));
     }
@@ -185,7 +184,7 @@ final class question_type_test extends \advanced_testcase {
                         $this->get_possible_response('{a} - {b}', 0.001, 'nominal'), 0),
                 0  => new question_possible_response(
                         get_string('didnotmatchanyanswer', 'question'), 0),
-                null => question_possible_response::no_response()
+                '' => question_possible_response::no_response(),
             ),
         ), $this->qtype->get_possible_responses($q));
     }

@@ -3,12 +3,12 @@
  */
 
 // Variables.
-$activity-item-padding: 0.75rem !default;
+$activity-item-padding: 1.25rem !default;
 $activity-border-radius: 1rem !default;
-$activity-border-width: 2px !default;
-$activity-hover-border-color: $primary !default;
-$divider-color: $gray-300 !default;
-$divider-width: 2px !default;
+$activity-controls-height: $mds-scale-900 !default;
+$divider-color: var(--#{$prefix}gray-200) !default;
+$divider-stripe-color: var(--#{$prefix}gray-100) !default;
+$divider-width: 1px !default;
 $divider-hover-color: $primary !default;
 
 /* Course content */
@@ -32,8 +32,8 @@ $divider-hover-color: $primary !default;
     }
 }
 
-// Expand all/Collapse all.
-.section-collapsemenu {
+// Expand all/Collapse all toggle state.
+@mixin collapsemenu-toggle {
     .collapseall {
         display: block;
     }
@@ -53,12 +53,56 @@ $divider-hover-color: $primary !default;
     }
 }
 
+// Expand all/Collapse all toggle above the section list.
+.section-collapsemenu {
+    @include collapsemenu-toggle;
+}
+
+// The toggle is only rendered as a button since Moodle 5.3. Course formats and themes overriding the
+// core_courseformat/local/content template with an older version still render it as a link inside the
+// first section, and must keep the previous appearance.
+button.section-collapsemenu {
+    padding: map-get($spacers, 2) .75rem;
+    // The custom property, not the SCSS variable: this toggle sits on the page rather than in a card, and gray 600
+    // only reaches 3.35:1 there once the page is dark. The light value is unchanged.
+    color: var(--#{$prefix}gray-600);
+    line-height: 1;
+    background: none;
+    border: 0;
+
+    &:hover .collapsemenu-text {
+        text-decoration: underline;
+    }
+}
+
+// Deprecated since Moodle 5.3. Course formats and themes overriding the
+// core_courseformat/local/content/section/content template with a version older than Moodle 5.3 still
+// render the toggle inside the first section. Hide it when the section list is already preceded by the
+// toggle, so that it is not displayed twice.
+.section-list.has-collapsemenu .section-collapsemenu {
+    display: none;
+}
+
+// Expand all/Collapse all toggle in the course index drawer. The template gives it the classes of the design
+// system ghost button. The medium size is 28px high, which is also the touch target. The ticket asks for the small
+// text size, so only the font size is changed. The colour is the one of the ghost button, here for a theme that
+// overrides the template without those classes.
+.courseindex-collapsemenu {
+    @include collapsemenu-toggle;
+    font-size: $font-size-sm;
+    color: var(--#{$prefix}gray-700);
+
+    &.mds-btn.btn {
+        font-size: $font-size-sm;
+    }
+}
+
 // Max sections reached alert.
 .max-section-alert {
-    border-top: $divider-width dashed $border-color;
+    border-top: $divider-width solid $border-color;
     font-size: $font-size-sm;
     font-weight: normal;
-    color: $gray-600;
+    color: var(--#{$prefix}gray-600);
 }
 
 /* Sections */
@@ -72,15 +116,38 @@ $divider-hover-color: $primary !default;
     }
 
     .section-item {
-        padding: map-get($spacers, 3);
-        border: $border-width solid $border-color;
+        border: $border-width solid var(--#{$prefix}gray-200);
         @include border-radius($activity-border-radius);
-    }
+        background-color: var(--#{$prefix}white);
 
-    &.hidden,
-    &.orphaned {
-        .section-item {
-            background-color: $gray-100;
+        .course-section-header {
+            padding: map-get($spacers, 3);
+            @include border-radius($activity-border-radius);
+
+            .section-restrictionlock .icon {
+                color: var(--#{$prefix}gray-600);
+            }
+        }
+
+        .course-content-item-content {
+            // Direct child only, so the rule does not leak into nested subsections.
+            > [data-for="sectioninfo"] {
+                padding-left: map-get($spacers, 3);
+                padding-right: map-get($spacers, 3);
+                padding-bottom: map-get($spacers, 3);
+            }
+
+            .section-content-inner {
+                padding: $mds-spacing-md;
+                border-top: $border-width solid var(--#{$prefix}gray-200);
+                background-color: var(--#{$prefix}gray-100);
+                @include border-bottom-radius($activity-border-radius);
+            }
+        }
+
+        // Align the section info with the section title when the header has a collapse toggle button.
+        .course-section-header:has(.icons-collapse-expand) ~ .course-content-item-content > [data-for="sectioninfo"] {
+            padding-left: calc(#{$icon-height} + #{map-get($spacers, 6)});
         }
     }
 
@@ -99,8 +166,9 @@ $divider-hover-color: $primary !default;
         }
     }
 
-    .sectionname > a {
-        color: $gray-900;
+    .sectionname a {
+        color: var(--#{$prefix}gray-900);
+        font-size: $h5-font-size;
         &:hover {
             text-decoration: none;
         }
@@ -127,6 +195,7 @@ $divider-hover-color: $primary !default;
     }
 
     .summarytext {
+        color: var(--#{$prefix}gray-600);
         // Add rounded borders to images.
         img {
             @include border-radius($activity-border-radius);
@@ -136,16 +205,21 @@ $divider-hover-color: $primary !default;
     // Availability styles for both section and activities.
     .availabilityinfo {
         margin-top: map-get($spacers, 2);
-        padding: map-get($spacers, 1) map-get($spacers, 3);
-        background-color: $gray-200;
+        padding: map-get($spacers, 3);
+        background-color: var(--#{$prefix}gray-200);
+        border: $border-width solid var(--#{$prefix}gray-300);
+        color: var(--#{$prefix}gray-700);
         @include font-size($small-font-size);
         @include border-radius($activity-border-radius);
+        .icon {
+            color: var(--#{$prefix}gray-600);
+        }
         .editavailability {
             a {
                 @include border-radius();
                 font-weight: bold;
                 &:hover {
-                    background-color: $gray-400;
+                    background-color: var(--#{$prefix}gray-400);
                 }
                 .icon {
                     font-size: inherit;
@@ -186,21 +260,24 @@ $divider-hover-color: $primary !default;
     }
 }
 
+// Remove the first section's top margin only when the collapse/expand-all toggle is shown above it.
+.section-list.has-collapsemenu > .course-section:first-child {
+    margin-top: 0;
+}
+
 // Old movehere link styles.
 .section li.movehere a {
     display: block;
     width: 100%;
     height: 2rem;
-    border: 2px dashed $gray-800;
+    border: 2px dashed var(--#{$prefix}gray-800);
 }
 
 /* Activities */
 
 .activity {
     list-style: none;
-    padding-top: map-get($spacers, 1);
-    margin-top: map-get($spacers, 1);
-    border-top: $border-width solid $border-color;
+    margin-top: $mds-spacing-md;
     &.indented {
         .activity-item {
             margin-left: map-get($spacers, 3);
@@ -209,46 +286,81 @@ $divider-hover-color: $primary !default;
     // Custom styles for activity while editing and for the first activity card in the section.
     .editing &,
     .section &:first-child {
-        // Remove activity top border and spacing, while editing a separator is displayed.
+        // Remove activity top spacing, while editing a separator is displayed.
         padding-top: 0;
         margin-top: 0;
-        border-top: none;
     }
 }
 
 .activity-item {
     padding: $activity-item-padding;
     @include border-radius($activity-border-radius);
-    &.activityinline {
-        padding: $activity-item-padding 0;
+
+    border: $mds-stroke-weight-sm solid var(--mds-border-subtle);
+
+    background-color: var(--mds-bg-surface-subtle);
+
+    &:hover:not(:has(.delegated-section)) {
+        background-color: var(--mds-bg-surface-default);
     }
+
+    // The title rename trigger draws its own focus ring, so the card is only outlined for its other controls.
+    &:focus-within:not(:has(.delegated-section)):not(:has(.quickeditlink:focus-visible, .inplaceeditingon)) {
+        outline: $mds-stroke-weight-md solid var(--mds-border-interactive-primary-default);
+    }
+
     &.hiddenactivity {
-        background-color: $gray-100;
-        .activityiconcontainer,
-        .badge {
+        .activityiconcontainer {
             mix-blend-mode: multiply;
+
+            // Multiplying with a dark surface takes everything to black. Screen is the counterpart which blends
+            // into a dark surface the way multiply blends into a light one.
+            @include dark-mode {
+                mix-blend-mode: screen;
+            }
+        }
+        .activity-name-area .activityname {
+            color: var(--mds-text-muted);
+            .aalink {
+                color: var(--mds-text-muted);
+            }
+        }
+        .badge {
+            background-color: transparent;
+            color: var(--#{$prefix}gray-700);
+            border: $border-width solid var(--#{$prefix}gray-300);
+        }
+        .activity-altcontent.activity-description {
+            color: var(--mds-text-muted);
         }
     }
     // Custom styles for activity cards while editing.
     .editing & {
         cursor: move;
+        // The icon has no container while editing.
+        .activity-icon .activityiconcontainer {
+            padding: 0;
+            background-color: transparent;
+        }
         .a {
             cursor: pointer;
         }
         // Add a border on hover to the activity card (avoiding hover effect in inner activities).
         &:hover:not(:has(.activity:hover)),
         &.selected {
-            // We use outline here to avoid changing the layout everytime we hover.
-            outline: $activity-border-width solid $activity-hover-border-color;
-            box-shadow: $box-shadow-sm;
             .activityiconcontainer,
             .badge {
                 mix-blend-mode: multiply;
+
+                // See the hidden activity icon above: multiply hides an icon on a dark card.
+                @include dark-mode {
+                    mix-blend-mode: screen;
+                }
             }
         }
     }
     .activity.dragging & {
-        border: $activity-border-width solid $activity-hover-border-color;
+        border: $mds-stroke-weight-md solid var(--mds-border-interactive-primary-default);
         .editing &:hover {
             // We cancel the outline when dragging because it is not taken into account
             // in the element/image representing the drag and drop and it cuts out part of the
@@ -261,27 +373,27 @@ $divider-hover-color: $primary !default;
     .activity-grid {
         display: grid;
         align-items: center;
-        grid-template-columns: min-content 1fr min-content min-content min-content;
-        grid-template-rows: 1fr repeat(5, min-content);
+        grid-template-columns: 1fr min-content min-content min-content min-content;
         grid-template-areas:
-            "icon   name          groupmode      completion    actions"
-            "icon   visibility    groupmode      completion    actions"
-            "icon   dates         groupmode      completion    actions"
-            "icon   altcontent    altcontent     altcontent    altcontent"
-            "icon   afterlink     afterlink      afterlink     afterlink"
-            "icon   availability  availability   availability  availability";
+            "icon          groupmode     visibility    completion    actions"
+            "name          name          name          name          name"
+            "altcontent    altcontent    altcontent    altcontent    altcontent"
+            "afterlink     afterlink     afterlink     afterlink     afterlink"
+            "dates         dates         dates         dates         dates"
+            "availability  availability  availability  availability  availability";
         @include media-breakpoint-down(sm) {
-            grid-template-columns: min-content 1fr min-content min-content min-content;
-            grid-template-rows: 1fr repeat(4, min-content);
+            grid-template-columns: 1fr min-content min-content min-content;
             grid-template-areas:
-                "icon          name          actions"
-                "icon          visibility    actions"
-                "dates         dates         dates"
-                "groupmode     groupmode     groupmode"
-                "completion    completion    completion"
-                "altcontent    altcontent    altcontent"
-                "afterlink     afterlink     afterlink"
-                "availability  availability  availability";
+                "icon          groupmode     visibility    actions"
+                "name          name          name          name"
+                "altcontent    altcontent    altcontent    altcontent"
+                "afterlink     afterlink     afterlink     afterlink"
+                "dates         dates         dates         dates"
+                "availability  availability  availability  availability"
+                "completion    completion    completion    completion";
+        }
+        &:not(.noname-grid) .activity-badges {
+            margin-inline-start: map-get($spacers, 2);
         }
     }
     // Activity card specific grid layout for activities without name.
@@ -293,14 +405,13 @@ $divider-hover-color: $primary !default;
             "afterlink     afterlink        afterlink     afterlink"
             "availability  availability     availability  availability";
         @include media-breakpoint-down(sm) {
-            grid-template-columns: 1fr min-content;
+            grid-template-columns: 1fr min-content min-content;
             grid-template-areas:
-                "visibility    actions"
-                "altcontent    altcontent"
-                "groupmode     groupmode"
-                "afterlink     afterlink"
-                "completion    completion"
-                "availability  availability";
+                "visibility    groupmode     actions"
+                "altcontent    altcontent    altcontent"
+                "afterlink     afterlink     afterlink"
+                "availability  availability  availability"
+                "completion    completion    completion";
         }
     }
 
@@ -309,42 +420,100 @@ $divider-hover-color: $primary !default;
         .actions {
             position: relative;
         }
+        .btn-icon {
+            width: $activity-controls-height;
+            height: $activity-controls-height;
+        }
     }
 
     .activity-icon {
         grid-area: icon;
+        gap: $mds-spacing-xxs;
+
+        // Give the server-rendered fallback the footprint of the ActivityIcon that replaces it, to avoid a layout shift.
+        [data-react-component] {
+            display: flex;
+        }
+        .activityiconcontainer {
+            box-sizing: content-box;
+            padding: var(--mds-spacing-xs);
+            width: var(--mds-icons-lg);
+            height: var(--mds-icons-lg);
+            max-width: var(--mds-icons-lg);
+            max-height: var(--mds-icons-lg);
+        }
+
+        // The icon is smaller on small screens, except while editing (see core_course/ActivityIcon).
+        @include media-breakpoint-down(sm) {
+            body:not(.editing) & .activityiconcontainer {
+                width: var(--mds-icons-sm);
+                height: var(--mds-icons-sm);
+                max-width: var(--mds-icons-sm);
+                max-height: var(--mds-icons-sm);
+            }
+        }
+    }
+
+    .activity-type-label {
+        @include font-size($font-size-sm);
+        font-weight: $font-weight-medium;
+        color: var(--mds-text-muted);
     }
 
     .activity-dates {
         grid-area: dates;
         @include font-size($small-font-size);
-        color: $gray-700;
+        color: var(--#{$prefix}gray-700);
         display: flex;
         flex-wrap: wrap;
-        column-gap: 0.75rem;
-        @include media-breakpoint-down(sm) {
-            margin-top: map-get($spacers, 2);
+        gap: var(--mds-spacing-xs, 0.5rem);
+        margin-block: var(--mds-spacing-md, 1rem);
+        > [data-react-component] {
+            display: contents;
+        }
+        .mds-badge {
+            display: inline-flex;
+            padding: var(--mds-spacing-xxs, 0.25rem) var(--mds-spacing-xs, 0.5rem);
+            border-radius: var(--mds-border-radius-sm);
+            // Follow the card background, including on hover, instead of the fixed subtle badge colour.
+            background-color: transparent;
+            gap: var(--mds-spacing-xxs, 0.25rem);
+            font-size: var(--mds-font-size-paragraph-small);
+            font-weight: var(--mds-font-weight-medium);
+            line-height: var(--mds-line-height-paragraph-xs);
+            flex-wrap: wrap;
+            white-space: normal;
+            max-width: 100%;
         }
     }
     .activity-name-area {
         grid-area: name;
+        margin-top: $mds-spacing-xs;
         // Prevent bootstrap strech-link from covering the inplace editable button using z-index.
         .activityname {
+            color: var(--#{$prefix}gray-700);
+            font-weight: $font-weight-medium;
+            .aalink {
+                color: var(--#{$prefix}gray-900);
+            }
             .afterlink {
                 margin-left: map-get($spacers, 2);
             }
             .inplaceeditable .quickeditlink {
                 position: relative;
                 z-index: 2;
-                margin-left: map-get($spacers, 2);
             }
         }
         .activitybadge {
             &.badge-none {
                 font-weight: normal;
-                --#{$prefix}badge-color: #{$body-color};
-                @include font-size($small-font-size);
-                padding: 0;
+                background-color: var(--#{$prefix}white);
+                color: var(--#{$prefix}gray-600);
+                border: $border-width solid var(--#{$prefix}gray-200);
+                font-size: 12px;
+                // Override the 'rounded-pill' class from the markup, which is shared with other badge styles.
+                border-radius: $border-radius-sm !important; // stylelint-disable-line declaration-no-important
+                padding: map-get($spacers, 1);
             }
         }
     }
@@ -354,7 +523,9 @@ $divider-hover-color: $primary !default;
         justify-self: end;
         button,
         a[role="button"] {
-            min-height: map-get($iconsizes, 5);
+            height: $activity-controls-height;
+            min-height: 0;
+            padding-block: 0;
         }
         @include media-breakpoint-down(sm) {
             width: 100%;
@@ -364,7 +535,7 @@ $divider-hover-color: $primary !default;
             }
         }
         .completion-dialog {
-            color: $gray-700;
+            color: var(--#{$prefix}gray-700);
             font-size: $font-size-sm;
             min-width: 12rem;
             .icon {
@@ -375,11 +546,11 @@ $divider-hover-color: $primary !default;
             }
             .editcompletion a {
                 @include border-radius();
-                color: $gray-700;
+                color: var(--#{$prefix}gray-700);
                 font-weight: bold;
                 text-decoration: none;
                 &:hover {
-                    background-color: $gray-200;
+                    background-color: var(--#{$prefix}gray-200);
                 }
             }
         }
@@ -388,35 +559,44 @@ $divider-hover-color: $primary !default;
     .activity-groupmode-info {
         grid-area: groupmode;
         justify-self: end;
-        .groupmode-information {
-            height: map-get($iconsizes, 5);
-            width: map-get($iconsizes, 5);
-            @include border-radius();
-            .icon {
-                width: map-get($iconsizes, 3);
-                height: map-get($iconsizes, 3);
-            }
+        .groupmode-trigger .icon,
+        .groupmode-indicator .icon {
+            margin: 0;
         }
-        .groupmode-icon-info {
-            display: none;
+        .groupmode-trigger.mds-btn {
+            block-size: $activity-controls-height;
+            padding-block: 0;
+            white-space: nowrap;
         }
+
         @include media-breakpoint-down(sm) {
-            width: 100%;
-            margin-top: map-get($spacers, 2);
-            padding-top: map-get($spacers, 2);
-            border-top: $border-width solid $border-color;
-            .groupmode-information {
-                width: auto;
-                font-size: inherit;
-                padding: 0 map-get($spacers, 2);
+            .groupmode-trigger.mds-btn {
+                inline-size: $activity-controls-height;
+                justify-content: center;
+                padding-inline: 0;
             }
-            .groupmode-icon-info {
-                display: inline;
+
+            .groupmode-trigger.mds-btn .groupmode-icon,
+            .groupmode-trigger.mds-btn .groupmode-icon .icon {
+                display: inline-flex;
+                inline-size: auto;
             }
-            // Disable v-parent-focus behaviour on small devices to always show the groupmode button.
-            .v-parent-focus {
-                opacity: 1;
-                visibility: visible;
+            .groupmode-icon-info,
+            .mds-dropdown-trigger__chevron {
+                display: none;
+            }
+        }
+
+        .groupmode-indicator {
+            color: var(--mds-text-subtle);
+            .icon {
+                inline-size: $mds-icons-xs;
+                block-size: $mds-icons-xs;
+                font-size: $mds-icons-xs;
+            }
+            &:focus-visible {
+                outline: $mds-stroke-weight-md solid var(--mds-focus-default);
+                outline-offset: $mds-spacing-offset;
             }
         }
     }
@@ -433,13 +613,61 @@ $divider-hover-color: $primary !default;
         }
     }
 
+    .activity-visibility {
+        .activity-visibility-trigger,
+        .activity-visibility-indicator {
+            .icon {
+                margin: 0;
+                // Centre glyphs wider than the icon box, such as eye-slash.
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+        }
+        // Match the height of the controls in the activity icon row.
+        .activity-visibility-trigger.mds-btn {
+            block-size: $activity-controls-height;
+            padding-block: 0;
+            white-space: nowrap;
+        }
+        .activity-visibility-icon {
+            display: inline-flex;
+            align-items: center;
+        }
+        .activity-visibility-indicator {
+            gap: $mds-spacing-xxs;
+            color: var(--mds-text-subtle);
+            font-size: $mds-font-size-paragraph-small;
+            // Same focus ring as the design system controls in the row.
+            &:focus-visible {
+                outline: $mds-stroke-weight-md solid var(--mds-focus-default);
+                outline-offset: $mds-spacing-offset;
+            }
+            .icon {
+                inline-size: $mds-icons-xs;
+                block-size: $mds-icons-xs;
+                font-size: $mds-icons-xs;
+            }
+        }
+        // Show the server-rendered trigger as icon only on small screens until the React one replaces it.
+        @include media-breakpoint-down(sm) {
+            .activity-visibility-trigger.mds-btn:not(.mds-btn--icon-only) {
+                justify-content: center;
+                inline-size: $activity-controls-height;
+                padding-inline: 0;
+                .activity-visibility-label,
+                .mds-dropdown-trigger__chevron {
+                    display: none;
+                }
+            }
+        }
+    }
+
     .activity-altcontent {
         grid-area: altcontent;
         margin-top: map-get($spacers, 1);
         &.activity-description {
-            margin-top: map-get($spacers, 2);
-            padding-top: map-get($spacers, 2);
-            border-top: $border-width solid $border-color;
+            color: var(--#{$prefix}gray-600);
             @include font-size($small-font-size);
             // Fix activity description bottom margin for first level-lists.
             ul:not(.activity-description ul ul) {
@@ -479,10 +707,10 @@ $divider-hover-color: $primary !default;
     hr {
         width: 100%;
         margin: map-get($spacers, 2) map-get($spacers, 1);
-        border-top: $divider-width dashed $divider-color;
+        border-top: $divider-width solid $divider-color;
         opacity: 1;
         .changenumsections.disabled & {
-            border-top: $divider-width dashed $divider-color;
+            border-top: $divider-width solid $divider-color;
         }
     }
     .divider-content {
@@ -490,9 +718,9 @@ $divider-hover-color: $primary !default;
         visibility: hidden;
         transition: visibility 0.1s;
         position: absolute;
-        background: linear-gradient(transparent 40%, $white 40%, $white 60%, transparent 60%);
+        background: linear-gradient(transparent 40%, $divider-stripe-color 40%, $divider-stripe-color 60%, transparent 60%);
         .section.hidden & {
-            background: linear-gradient(transparent 40%, $gray-100 40%, $gray-100 60%, transparent 60%);
+            background: linear-gradient(transparent 40%, $divider-stripe-color 40%, $divider-stripe-color 60%, transparent 60%);
         }
     }
     &.always-visible {
@@ -524,7 +752,7 @@ $divider-hover-color: $primary !default;
         hr {
             border-color: $divider-hover-color;
             .changenumsections.disabled & {
-                border-color: $gray-200;
+                border-color: var(--#{$prefix}gray-200);
             }
         }
     }
@@ -548,11 +776,11 @@ $divider-hover-color: $primary !default;
 .course-content .divider .btn.add-content {
     position: relative;
     z-index: 1;
-    @include border-radius();
-    font-size: $font-size-sm;
-    font-weight: bold;
-    color: shift-color($primary, $alert-color-scale);
-    background-color: shift-color($primary, $alert-bg-scale);
+    @include border-radius($border-radius-lg);
+    color: var(--#{$prefix}gray-700);
+    background-color: var(--#{$prefix}gray-300);
+    padding: map-get($spacers, 2) ($spacer * 0.75);
+    line-height: 1;
     &:hover,
     &:focus {
         color: color-contrast($primary);
@@ -564,14 +792,14 @@ $divider-hover-color: $primary !default;
         font-size: 14px;
     }
     .changenumsections.disabled & {
-        color: $gray-500;
-        background-color: $gray-200;
+        color: var(--#{$prefix}gray-500);
+        background-color: var(--#{$prefix}gray-200);
         outline: none;
         box-shadow: none;
         &:hover,
         &:focus {
-            color: $gray-500;
-            background-color: $gray-200;
+            color: var(--#{$prefix}gray-500);
+            background-color: var(--#{$prefix}gray-200);
             outline: none;
             box-shadow: none;
         }
@@ -579,47 +807,181 @@ $divider-hover-color: $primary !default;
     }
 }
 
+/* Activity and section title rename trigger */
+.activity-item .activity-name-area,
+.course-section-header [data-for="section_title"] {
+    .inplaceeditable .quickeditlink {
+        // One box around the text and the taller pencil, so the focus ring is a single rectangle.
+        display: inline-flex;
+        align-items: center;
+        gap: $mds-spacing-xxs;
+        vertical-align: middle;
+        border-radius: $mds-border-radius-xs;
+
+        // The pencil is part of the link, so hovering it must not restyle the title text.
+        &:hover:not(:has(.quickediticon:hover)) {
+            color: var(--mds-text-link-primary-hover);
+        }
+
+        &:focus,
+        &:focus-visible {
+            background-color: transparent;
+            box-shadow: none;
+        }
+
+        // The offset stands in for padding, so the ring does not shift the layout when it appears.
+        &:focus-visible {
+            outline: $mds-stroke-weight-md solid var(--mds-border-interactive-primary-default);
+            outline-offset: $mds-spacing-xxs;
+        }
+    }
+
+    .inplaceeditable .quickediticon {
+        display: inline-flex;
+        width: $mds-scale-900;
+        height: $mds-scale-900;
+        padding: $mds-spacing-none;
+        gap: $mds-spacing-none;
+        justify-content: center;
+        align-items: center;
+        vertical-align: middle;
+        border-radius: $mds-border-radius-md;
+        // The pencil sits inside the link, so it needs its own colour to stay unchanged when the title is hovered.
+        color: var(--mds-text-subtle);
+        visibility: hidden;
+
+        .icon {
+            width: $mds-icons-xs !important; /* stylelint-disable-line declaration-no-important */
+            height: $mds-icons-xs !important; /* stylelint-disable-line declaration-no-important */
+            max-width: $mds-icons-xs !important; /* stylelint-disable-line declaration-no-important */
+            max-height: $mds-icons-xs !important; /* stylelint-disable-line declaration-no-important */
+            margin: 0;
+            font-size: $mds-icons-xs !important; /* stylelint-disable-line declaration-no-important */
+
+            // Keep the link underline from extending beneath the pencil glyph.
+            &::before {
+                display: inline-block;
+            }
+        }
+
+        &:hover {
+            background-color: var(--mds-bg-interactive-secondary-hover);
+        }
+
+        // Touch devices cannot hover to reveal the pencil.
+        @media (hover: none) {
+            visibility: visible;
+        }
+
+        // The display above outranks the core .visibleifjs rule, and renaming needs JavaScript.
+        body:not(.jsenabled) & {
+            display: none;
+        }
+    }
+}
+
+.activity-item.hiddenactivity .activity-name-area .inplaceeditable .quickediticon {
+    color: var(--mds-text-muted);
+}
+
+// The section collapse button follows the same hover treatment as the title pencil.
+.course-section-header .btn-icon.icons-collapse-expand:hover {
+    border: $mds-stroke-weight-sm solid var(--mds-border-default);
+    border-radius: $mds-border-radius-md;
+    background-color: var(--mds-bg-interactive-secondary-hover);
+    outline: 0;
+}
+
+// Reveal the pencil from the row that owns the title. Only the innermost activity card counts, so an activity
+// inside a subsection does not reveal the subsection pencil.
+.activity-item:not(:has(.activity-item)):is(:hover, :focus-within) .activity-name-area .inplaceeditable .quickediticon,
+.course-section-header:is(:hover, :focus-within) [data-for="section_title"] .inplaceeditable .quickediticon {
+    visibility: visible;
+}
+
 /* Bulk editing */
 
+// Keyboard focus scrolls content above the bulk actions footer instead of behind it.
+html:has(> body.bulkenabled) {
+    scroll-padding-bottom: calc(#{$stickyfooter-height} + #{$mds-spacing-xs});
+}
+
 .bulkenabled {
+    .activity-name-area .inplaceeditable .quickediticon {
+        // Keep the pencil's space and prevent hover or focus from revealing it.
+        visibility: hidden !important; // stylelint-disable-line declaration-no-important
+    }
     .bulk-hidden {
         display: none !important; // stylelint-disable-line declaration-no-important
     }
-    .section {
-        margin-left: map-get($spacers, 3);
-        &:not(:first-child) {
-            margin-top: map-get($spacers, 4);
+    // Dividers keep their space, so nothing on the page moves when bulk editing starts.
+    // This includes the ones rendered outside the course content, like in the social activities block.
+    .divider:has(> .divider-content) {
+        visibility: hidden;
+        // Override the rules that reveal the divider buttons on focus or hover.
+        * {
+            visibility: hidden !important; // stylelint-disable-line declaration-no-important
         }
     }
-    .activity {
-        margin-top: map-get($spacers, 2);
-        margin-left: 2rem;
-        padding-top: map-get($spacers, 2);
-        border-top: $divider-width dashed $divider-color;
-        &:first-child {
-            margin-top: map-get($spacers, 4);
+    .bulkselect .form-check-input {
+        margin: 0;
+        &:not(:disabled) {
+            cursor: pointer;
+        }
+        // Bootstrap drops pointer events on disabled checks, which would hide the not-allowed cursor.
+        &:disabled {
+            pointer-events: auto;
+            cursor: not-allowed;
         }
     }
     .activity-item {
-        .bulkselect {
-            float: left;
-            margin-left: -2rem;
+        // The card is the selection target, not a drag source.
+        cursor: pointer;
+        // Keep the card outline when its title receives focus in bulk mode.
+        &:focus-within:not(:has(.delegated-section)):not(:has(.inplaceeditingon)) {
+            outline: $mds-stroke-weight-md solid var(--mds-border-interactive-primary-default);
+        }
+        // A card that cannot be selected now, like an activity while sections are selected.
+        &:has(> .bulkselect .form-check-input:disabled) {
+            cursor: auto;
+        }
+        &:has(> .bulkselect) {
+            position: relative;
+            // The checkbox takes the leading slot of the top row, before the activity icon.
+            > .bulkselect {
+                position: absolute;
+                top: $activity-item-padding;
+                left: $activity-item-padding;
+                display: flex;
+                align-items: center;
+                height: $activity-controls-height;
+            }
+            > .activity-grid .activity-icon,
+            > .activity-grid.noname-grid .activity-badges {
+                padding-left: calc(#{$form-check-input-width} + #{$mds-spacing-xs});
+            }
+            // The top row keeps the height of the controls hidden in bulk mode.
+            > .activity-grid .activity-icon {
+                min-height: $activity-controls-height;
+            }
+            > .activity-grid.noname-grid {
+                grid-template-rows: minmax($activity-controls-height, auto);
+            }
         }
         // Delegated sections are not available for bulk editing.
-        &:has(.delegated-section):hover {
-            outline: none !important; // stylelint-disable-line declaration-no-important
-            box-shadow: none !important; // stylelint-disable-line declaration-no-important
+        &:has(.delegated-section) {
+            cursor: auto;
+            &:hover {
+                outline: none !important; // stylelint-disable-line declaration-no-important
+                box-shadow: none !important; // stylelint-disable-line declaration-no-important
+            }
         }
     }
     .course-section-header .bulkselect {
-        left: -2.75rem;
-        position: relative;
-        width: 0;
-    }
-    @include media-breakpoint-down(md) {
-        .course-content {
-            margin-left: 2rem;
-        }
+        // Centre the checkbox on the section toggler.
+        display: flex;
+        align-items: center;
+        margin-right: $mds-spacing-xs;
     }
     .sticky-footer-content.bulkactions {
         .btn {
@@ -663,11 +1025,60 @@ $divider-hover-color: $primary !default;
         .section-item {
             padding: 0;
             border: none;
+            // No rounded borders
+            border-radius: 0;
+            background-color: transparent;
+
+            .course-section-header {
+                padding: 0;
+            }
+        }
+
+        .delegated-section .section-item {
+            border: $mds-stroke-weight-sm solid var(--mds-border-subtle);
+            @include border-radius($mds-border-radius-xl);
+            background-color: var(--mds-bg-surface-default);
+
+            .course-section-header {
+                padding: $mds-spacing-md;
+                @include border-radius($mds-border-radius-xl);
+            }
+        }
+
+        .section_availability .availabilityinfo {
+            body:not(.editing) & {
+                margin-bottom: $mds-spacing-md;
+            }
+        }
+
+        .sectionbadges .badge {
+            margin-left: 0;
+            margin-bottom: $mds-spacing-md;
+        }
+
+        .delegated-section .sectionbadges .badge {
+            margin-left: map-get($spacers, 2);
+            margin-bottom: 0;
         }
     }
 }
 
 .single-section-page {
+    // The content is inset by this padding only, which the drawer gaps need to know (see drawer.scss).
+    --drawer-content-inset: #{$mds-spacing-md};
+
+    #page.drawers #topofscroll {
+        padding: $mds-spacing-md;
+    }
+
+    #page-header {
+        padding: 0;
+    }
+
+    #page.drawers div[role="main"] {
+        padding: 0;
+    }
+
     .header-action {
         display: inline-block;
     }
@@ -681,7 +1092,7 @@ $divider-hover-color: $primary !default;
 
 .defaultactivitycompletion-item {
     a {
-        color: $black;
+        color: var(--#{$prefix}black);
         text-decoration: none;
     }
     .activityicon {
@@ -764,35 +1175,25 @@ $divider-hover-color: $primary !default;
 /* Subsections */
 
 .activity.subsection {
-    border-top: none;
     > .activity-item {
-        border: $border-width solid $border-color;
         padding: 0;
-        margin: map-get($spacers, 2) 0;
+        border: 0;
+
         > .activity-grid > .activity-altcontent {
             margin-top: 0;
         }
     }
+    &.dragging > .activity-item {
+        border: $mds-stroke-weight-md solid var(--mds-border-interactive-primary-default);
+    }
     .section {
         margin-top: 0;
-        .section-item {
-            border: none;
-            padding: $activity-item-padding;
-        }
-        .icons-collapse-expand:has(+ h4) {
-            height: map-get($iconsizes, 4);
-            width: map-get($iconsizes, 4);
-            font-size: $font-size-sm;
-        }
         h4 {
             font-size: $h5-font-size;
         }
         .section_action_menu > .action-menu .btn-icon {
             font-size: inherit;
         }
-    }
-    + .activity {
-        border-top: none;
     }
     // Allow v-parent-focus only for closest acvitity (avoiding subsection).
     .focus-control:not(:has(.focus-control)) {
@@ -806,6 +1207,13 @@ $divider-hover-color: $primary !default;
     .focus-control:hover .focus-control .v-parent-focus {
         opacity: 0;
         visibility: hidden;
+    }
+    body:not(.editing) & {
+        .section-item {
+            .section .activity:last-child {
+                border-bottom: none;
+            }
+        }
     }
 }
 
@@ -844,7 +1252,7 @@ $divider-hover-color: $primary !default;
             font: var(--fa-font-solid);
             position: absolute;
             font-size: 20px;
-            color: $gray-600;
+            color: var(--#{$prefix}gray-600);
             content: fa-content($fa-var-spinner);
             display: flex;
             justify-content: center;
@@ -900,6 +1308,22 @@ $divider-hover-color: $primary !default;
     }
 }
 
+/* Course linear navigation footer. */
+
+.course-linear-navigation-footer-content {
+    .course-linear-navigation-link {
+        font-size: $font-size-base;
+        padding: $spacer * .25 0;
+
+        &:hover,
+        &:focus {
+            span {
+                text-decoration: underline;
+            }
+        }
+    }
+}
+
 /* Old indentation styles */
 
 .mod-indent-outer {
@@ -952,14 +1376,72 @@ $highlight-style: highlight-fade 2s ease-in-out;
 @keyframes highlight-fade {
     0% {
         @include border-radius($activity-border-radius);
-        outline: $activity-border-width solid $activity-hover-border-color;
+        outline: $mds-stroke-weight-md solid var(--mds-border-interactive-primary-default);
     }
     70% {
         @include border-radius($activity-border-radius);
-        outline: $activity-border-width solid $activity-hover-border-color;
+        outline: $mds-stroke-weight-md solid var(--mds-border-interactive-primary-default);
     }
     100% {
         @include border-radius($activity-border-radius);
-        outline: $activity-border-width solid transparent;
+        outline: $mds-stroke-weight-md solid transparent;
+    }
+}
+
+#course-addsection {
+    .btn-add-content {
+        height: 112px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: $font-size-base;
+        @include border-radius($activity-border-radius);
+    }
+}
+
+/* Learning outcomes page */
+
+// This page reuses the activity item markup in a read-only context,
+// so suppress the editing-mode hover cursor/outline styles.
+body.editing#page-course-learningoutcomes .activity-item {
+    cursor: auto;
+    &:hover:not(:has(.activity:hover)),
+    &.selected {
+        outline: none;
+    }
+}
+
+// The portalled menu needs a stacking order to stay above positioned course controls.
+.mds-dropdown-menu:has(> .activity-visibility-menu) {
+    z-index: $zindex-dropdown;
+}
+
+// Keep the items as direct flex items of the menu, so its gap stops one focus outline overlapping the next item.
+.activity-visibility-menu {
+    display: contents;
+    // Keep the menu at the design system minimum width, wrapping long labels and descriptions.
+    > .mds-dropdown-item {
+        max-inline-size: 13.5625rem; /* 217px */
+        .mds-dropdown-item__label {
+            white-space: normal;
+            overflow: visible;
+            text-overflow: clip;
+        }
+    }
+}
+
+.mds-dropdown-menu:has(> .groupmode-menu) {
+    z-index: $zindex-dropdown;
+}
+
+.groupmode-menu {
+    display: contents;
+    > .mds-dropdown-item {
+        max-inline-size: 13.5625rem; /* 217px */
+        .mds-dropdown-item__label {
+            white-space: normal;
+            overflow: visible;
+            text-overflow: clip;
+        }
     }
 }

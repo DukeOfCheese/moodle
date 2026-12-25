@@ -5,7 +5,9 @@ Feature: Add URL to Additional activities block
   I need to add URLs to the Additional activities block and check it works.
 
   Background:
-    Given the following "courses" exist:
+    Given the following config values are set as admin:
+      | enablemyhome | 1 |
+    And the following "courses" exist:
       | fullname | shortname | category | enablecompletion |
       | Course 1 | C1        | 0        | 1                |
       | Course 2 | C2        | 0        |                  |
@@ -54,7 +56,7 @@ Feature: Add URL to Additional activities block
     And I set the following fields to these values:
       | id_display | Embed |
     And I press "Save and return to course"
-    Then I click on "reference link" "link" in the "Additional activities" "block"
+    Then I am on the "reference link" "url activity" page
     And "reference link" "link" should exist in the "Additional activities" "block"
     And I am on the "C1" "Course" page
     And "reference link" "link" should not exist in the "Additional activities" "block"
@@ -82,7 +84,7 @@ Feature: Add URL to Additional activities block
     And I set the following fields to these values:
       | id_display | Embed |
     And I press "Save and return to course"
-    Then I click on "reference link" "link" in the "Additional activities" "block"
+    Then I am on the "reference link" "url activity" page
     And "reference link" "link" should exist in the "Additional activities" "block"
     And I am on the "C1" "Course" page
     And "Additional activities" "block" should not exist

@@ -29,9 +29,8 @@ class course_edit_form extends moodleform {
         $category      = $this->_customdata['category'];
         $editoroptions = $this->_customdata['editoroptions'];
         $returnto = $this->_customdata['returnto'];
-        $returnurl = $this->_customdata['returnurl'];
+        $returnurl = new moodle_url($this->_customdata['returnurl']);
 
-        $systemcontext   = context_system::instance();
         $categorycontext = context_coursecat::instance($category->id);
 
         if (!empty($course->id)) {
@@ -56,7 +55,7 @@ class course_edit_form extends moodleform {
 
         $mform->addElement('hidden', 'returnurl', null);
         $mform->setType('returnurl', PARAM_LOCALURL);
-        $mform->setConstant('returnurl', $returnurl);
+        $mform->setConstant('returnurl', $returnurl->out_as_local_url());
 
         $mform->addElement('text', 'fullname', get_string('fullnamecourse'),
             ['maxlength' => \core_course\constants::FULLNAME_MAXIMUM_LENGTH, 'size' => 50]);
@@ -217,8 +216,6 @@ class course_edit_form extends moodleform {
         }
 
         if (!empty($course->id) and !has_capability('moodle/course:changesummary', $coursecontext)) {
-            // Remove the description header it does not contain anything any more.
-            $mform->removeElement('descriptionhdr');
             $mform->hardFreeze($summaryfields);
         }
 
@@ -418,14 +415,15 @@ class course_edit_form extends moodleform {
                     array('itemtype' => 'course', 'component' => 'core'));
         }
 
-        // Add AI tools section if AI placement (course or editor) is available and at least one provider is enabled.
-        $courseplacementenabled = aiplacement_courseassist\utils::is_course_assist_available();
-        $editorplacementenabled = aiplacement_editor\utils::is_html_editor_placement_available();
-        $providerenabled = \core\di::get(core_ai\manager::class)->get_provider_instances(['enabled' => 1]);
-        if (($courseplacementenabled || $editorplacementenabled) && $providerenabled) {
+        // Add AI tools section when an AI placement is available.
+        $aimanager = \core\di::get(core_ai\manager::class);
+        $providerenabled = $aimanager->get_provider_instances(['enabled' => 1]);
+        $placements = $coursecontext ? $aimanager::get_placements_available_in_context($coursecontext) :
+            $aimanager::get_enabled_placements();
+        if ($placements && $providerenabled) {
             $mform->addElement('header', 'aitoolshdr', get_string('aitools', 'ai'));
             $mform->addElement('selectyesno', 'enableaitools', get_string('enableaitoolsincourse', 'ai'));
-            $mform->setDefault('enableaitools', $course->enableaitools ?? 1);
+            $mform->setDefault('enableaitools', $course->enableaitools ?? $courseconfig->enableaitools);
             $mform->addElement('static', 'aitoolsincoursedesc', '', get_string('aitoolsincoursedesc', 'ai'));
         }
 
@@ -440,7 +438,7 @@ class course_edit_form extends moodleform {
         // When two elements we need a group.
         $buttonarray = array();
         $classarray = array('class' => 'form-submit');
-        if ($returnto !== 0) {
+        if (!empty($returnto)) {
             $buttonarray[] = &$mform->createElement('submit', 'saveandreturn', get_string('savechangesandreturn'), $classarray);
         }
         $buttonarray[] = &$mform->createElement('submit', 'saveanddisplay', get_string('savechangesanddisplay'), $classarray);

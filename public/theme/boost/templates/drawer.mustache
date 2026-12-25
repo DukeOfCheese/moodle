@@ -17,6 +17,10 @@
 {{!
     @template theme_boost/drawer
 
+    Blocks:
+    * drawerextracontent - Optional content rendered inside the drawer after the main drawer content,
+      for example the course index resize handle.
+
     Example context (json):
     {
         "drawerclasses": "drawer drawer-right",
@@ -36,25 +40,36 @@
     }} data-close-on-resize="{{$drawercloseonresize}}0{{/drawercloseonresize}}"{{!
     }}>
     <div class="drawerheader">
-        <button
-            class="btn btn-icon drawertoggle hidden"
-            data-toggler="drawers"
-            data-action="closedrawer"
-            data-target="{{$id}}{{/id}}"
-            data-bs-toggle="tooltip"
-            data-bs-placement="{{$tooltipplacement}}right{{/tooltipplacement}}"
-            title="{{$closebuttontext}}{{#str}}closedrawer, core{{/str}}{{/closebuttontext}}"
-        >
-            {{#pix}} e/cancel, core {{/pix}}
-        </button>
-        {{$drawerheading}}{{/drawerheading}}
-        <div class="drawerheadercontent hidden">
-            {{$drawerheadercontent}}{{/drawerheadercontent}}
+        <div class="drawerheadertop">
+            <div class="drawerheading">
+                {{$drawerheading}}{{/drawerheading}}
+            </div>
+            <div class="draweractions">
+                <button
+                    class="btn btn-icon icon-size-3 drawertoggle"
+                    data-toggler="drawers"
+                    data-action="closedrawer"
+                    data-target="{{$id}}{{/id}}"
+                    data-bs-toggle="tooltip"
+                    data-bs-placement="{{$tooltipplacement}}right{{/tooltipplacement}}"
+                    title="{{$closebuttontext}}{{#str}}closedrawer, core{{/str}}{{/closebuttontext}}"
+                    aria-label="{{$closebuttontext}}{{#str}}closedrawer, core{{/str}}{{/closebuttontext}}"
+                >
+                    {{$closebuttonicon}}
+                        {{! This is the default icon used if the parent doesn't override it }}
+                        {{#pix}} e/cancel, core {{/pix}}
+                    {{/closebuttonicon}}
+                </button>
+            </div>
+        </div>
+        <div class="drawercontrols">
+            {{$drawercontrols}}{{/drawercontrols}}
         </div>
     </div>
     <div class="drawercontent drag-container" data-usertour="scroller">
         {{$drawercontent}}{{/drawercontent}}
     </div>
+    {{$drawerextracontent}}{{/drawerextracontent}}
 </div>
 {{#js}}
 M.util.js_pending('theme_boost/drawers:load');

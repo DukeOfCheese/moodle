@@ -42,6 +42,67 @@ class cmicon implements named_templatable, renderable {
 
     use courseformat_named_templatable;
 
+    /** @var string[] Module names with a design system ActivityIcon icon, indexed by module name. */
+    protected const DS_ICONS = [
+        'assign' => 'assignment',
+        'bigbluebuttonbn' => 'bigbluebutton',
+        'book' => 'book',
+        'chat' => 'chat',
+        'choice' => 'choice',
+        'data' => 'database',
+        'feedback' => 'feedback',
+        'folder' => 'folder',
+        'forum' => 'forum',
+        'glossary' => 'glossary',
+        'h5pactivity' => 'h5p',
+        'imscp' => 'ims-package',
+        'label' => 'text-and-media',
+        'lesson' => 'lesson',
+        'lti' => 'external-tool',
+        'page' => 'page',
+        'quiz' => 'quiz',
+        'scorm' => 'scorm-package',
+        'subsection' => 'subsection',
+        'survey' => 'survey',
+        'url' => 'url',
+        'wiki' => 'wiki',
+        'workshop' => 'workshop',
+    ];
+
+    /** @var string[] Design system ActivityIcon icons of the file activity, indexed by Moodle file type. */
+    protected const DS_FILE_ICONS = [
+        'archive' => 'file-archive',
+        'audio' => 'file-audio',
+        'calc' => 'file-spreadsheet',
+        'chart' => 'file-graphic',
+        'database' => 'file-database',
+        'document' => 'file-doc',
+        'draw' => 'file-draw',
+        'eps' => 'file-eps',
+        'epub' => 'file-epub',
+        'flash' => 'file-flash',
+        'gif' => 'file-gif',
+        'h5p' => 'file-h5p',
+        'image' => 'file-image',
+        'impress' => 'file-presentation',
+        'isf' => 'file-isf-flowchart',
+        'json' => 'file-json',
+        'markup' => 'file-code',
+        'math' => 'file-math',
+        'moodle' => 'file-moodle',
+        'oth' => 'file-oth',
+        'pdf' => 'file-pdf',
+        'powerpoint' => 'file-ppt',
+        'psd' => 'file-psd',
+        'publisher' => 'file-pub',
+        'sourcecode' => 'file-source-code',
+        'spreadsheet' => 'file-xls',
+        'text' => 'file-plain-text',
+        'unknown' => 'file-unknown',
+        'video' => 'file-video',
+        'writer' => 'file-text-editor',
+    ];
+
     /** @var course_format the course format */
     protected $format;
 
@@ -87,12 +148,59 @@ class cmicon implements named_templatable, renderable {
             'iconclass' => $iconclass,
             'modname' => $mod->modname,
             'pluginname' => get_string('pluginname', 'mod_' . $mod->modname),
-            'showtooltip' => $this->format->show_editor(),
+            'showlabel' => $this->format->show_editor(),
             'purpose' => plugin_supports('mod', $mod->modname, FEATURE_MOD_PURPOSE, MOD_PURPOSE_OTHER),
             'branded' => $isbranded,
         ];
 
+        $dsicon = static::get_design_system_icon_name($mod, $iconurl);
+        if ($dsicon !== null) {
+            $iseditor = $this->format->show_editor();
+            $reactprops = [
+                'icon' => $dsicon,
+                'alt' => '',
+                'container' => $iseditor ? 'none' : 'default',
+                'size' => 'md',
+            ];
+            if (!$iseditor) {
+                // The icon is smaller on small screens, except while editing.
+                $reactprops['mobileSize'] = 'sm';
+            }
+            $data['reactprops'] = json_encode($reactprops);
+        }
+
         return $data;
+    }
+
+    /**
+     * Get the design system icon name of an activity.
+     *
+     * The name does not depend on the activity visibility or on whether it has a view URL.
+     *
+     * @param cm_info $cm the course module info
+     * @param \moodle_url|null $iconurl the activity icon url, when it is already known
+     * @return string|null the design system icon name, or null when the design system has no icon for the activity
+     */
+    public static function get_design_system_icon_name(cm_info $cm, ?\moodle_url $iconurl = null): ?string {
+        global $CFG;
+
+        $iconurl ??= $cm->get_icon_url();
+
+        // Keep the icon when the activity provides its own, for example the icon of a LTI tool.
+        if (!str_starts_with($iconurl->out_omit_querystring(), $CFG->wwwroot . '/theme/image.php')) {
+            return null;
+        }
+
+        // The icon of a file, or of a URL to a file, depends on its type: "f/<type>". An activity that sets a
+        // component for its icon refers to an image of its own, not to the core file type icons.
+        $iscoreicon = (string) $cm->iconcomponent === '';
+        if ($iscoreicon && preg_match('~^f/([a-z0-9_-]+)$~i', (string) $cm->icon, $matches)) {
+            return static::DS_FILE_ICONS[strtolower($matches[1])] ?? 'file';
+        }
+        if ($cm->modname === 'resource') {
+            return 'file';
+        }
+        return static::DS_ICONS[$cm->modname] ?? null;
     }
 
     /**

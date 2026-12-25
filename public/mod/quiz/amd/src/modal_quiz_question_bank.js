@@ -26,6 +26,7 @@ import * as Fragment from 'core/fragment';
 import * as FormChangeChecker from 'core_form/changechecker';
 import * as ModalEvents from 'core/modal_events';
 import * as Notification from 'core/notification';
+import BankSwitcher from 'core_question/bank_switcher';
 
 const SELECTORS = {
     ADD_TO_QUIZ_CONTAINER: 'td.addtoquizaction',
@@ -50,8 +51,9 @@ export default class ModalQuizQuestionBank extends Modal {
      * @param {Number} contextId Current module context id.
      * @param {Number} bankCmId Current question bank course module id.
      * @param {Number} quizCmId Current quiz course module id.
+     * @param {Number} courseId Current course id, required for switching banks.
      */
-    static init(contextId, bankCmId, quizCmId) {
+    static init(contextId, bankCmId, quizCmId, courseId) {
         const selector = '.menu [data-action="questionbank"]';
         document.addEventListener('click', (e) => {
             const trigger = e.target.closest(selector);
@@ -70,6 +72,7 @@ export default class ModalQuizQuestionBank extends Modal {
                     hidden: true,
                 },
                 large: true,
+                courseId,
             });
         });
     }
@@ -90,6 +93,25 @@ export default class ModalQuizQuestionBank extends Modal {
     }
 
     /**
+     * Set the modal body to an updated fragment.
+     *
+     * @param {string} querystring URL encoded string.
+     * @param {Number} bankcmid The CMID of the question bank to load.
+     */
+    bodyFragment(querystring, bankcmid) {
+        return Fragment.loadFragment(
+            'mod_quiz',
+            'quiz_question_bank',
+            this.getContextId(),
+            {
+                querystring,
+                quizcmid: this.quizCmId,
+                bankcmid,
+            },
+        );
+    }
+
+    /**
      * Replaces the current body contents with a new version of the question
      * bank.
      *
@@ -103,16 +125,21 @@ export default class ModalQuizQuestionBank extends Modal {
         // Load the question bank fragment to be displayed in the modal and hide the 'go back' button.
         this.hideFooter();
         this.setTitle(this.originalTitle);
-        this.setBody(Fragment.loadFragment(
-            'mod_quiz',
-            'quiz_question_bank',
-            this.getContextId(),
-            {
-                querystring,
-                quizcmid: this.quizCmId,
-                bankcmid: this.bankCmId,
-            }
-        ));
+        const lastBankCmid = window.sessionStorage.getItem('lastBankCmid');
+        let bankCmid = lastBankCmid ? lastBankCmid : this.bankCmId;
+        const bodyFragment = this.bodyFragment(querystring, bankCmid)
+            .catch((ex) => {
+                if (lastBankCmid && (ex.errorcode === 'nopermissions' || ex.errorcode === 'invalidcoursemodule')) {
+                    // The user has lost access to their last accessed bank, try again with the current bank.
+                    window.sessionStorage.removeItem('lastBankCmid');
+                    bankCmid = this.bankCmId;
+                    return this.bodyFragment(querystring, this.bankCmId);
+                } else {
+                    Notification.exception(ex);
+                    return '';
+                }
+            });
+        this.setBody(bodyFragment);
     }
 
     /**
@@ -157,23 +184,28 @@ export default class ModalQuizQuestionBank extends Modal {
             formElement.setAttribute('action', actionUrl.toString());
         });
 
+        const switcher = new BankSwitcher();
+
         this.getModal().on('click', SELECTORS.SWITCH_TO_OTHER_BANK, () => {
-            this.handleSwitchBankContentReload(SELECTORS.BANK_SEARCH)
-                .then(function(ModalQuizQuestionBank) {
-                        document.querySelector(SELECTORS.BANK_SEARCH)?.addEventListener('change', (e) => {
-                            const bankCmId = e.currentTarget.value;
-                            if (bankCmId > 0) {
-                                ModalQuizQuestionBank.bankCmId = bankCmId;
-                                ModalQuizQuestionBank.reloadBodyContent(window.location.search);
-                            }
-                        });
-                        document.querySelector(SELECTORS.GO_BACK_BUTTON).addEventListener('click', (e) => {
-                            ModalQuizQuestionBank.bankCmId = e.currentTarget.value;
-                            ModalQuizQuestionBank.reloadBodyContent(window.location.search);
-                        });
-                    }
-                )
-                .catch(Notification.exception);
+            try {
+                switcher.show(this, this.courseId, this.getContextId(), this.bankCmId, this.quizCmId);
+            } catch (ex) {
+                Notification.exception(ex);
+            }
+        });
+
+        this.getModal().get(0).addEventListener('bankSwitched', (e) => {
+            const bankCmId = e.detail.cmid;
+            if (bankCmId > 0) {
+                window.sessionStorage.setItem('lastBankCmid', bankCmId);
+                // We need to clear the filter as we are about to reload the content.
+                const url = new URL(location.href);
+                url.searchParams.delete('filter');
+                history.pushState({}, '', url);
+
+                this.bankCmId = bankCmId;
+                this.reloadBodyContent(window.location.search);
+            }
         });
 
         this.getModal().on('click', SELECTORS.ANCHOR, (e) => {
@@ -185,28 +217,7 @@ export default class ModalQuizQuestionBank extends Modal {
                 return;
             }
 
-            // If the anchor element was a preview question link.
-            if (anchorElement.closest(SELECTORS.PREVIEW_CONTAINER)) {
-                return;
-            }
-
-            // Sorting links have their own handler.
-            if (anchorElement.closest(SELECTORS.SORTERS)) {
-                return;
-            }
-
-            if (anchorElement.closest('a[' + SELECTORS.NEW_BANKMOD_ID + ']')) {
-                this.bankCmId = anchorElement.getAttribute(SELECTORS.NEW_BANKMOD_ID);
-
-                // We need to clear the filter as we are about to reload the content.
-                const url = new URL(location.href);
-                url.searchParams.delete('filter');
-                history.pushState({}, '', url);
-            }
-
-            // Anything else means reload the pop-up contents.
             e.preventDefault();
-            this.reloadBodyContent(anchorElement.search);
         });
 
         // Disable the form change checker when the body is rendered.
